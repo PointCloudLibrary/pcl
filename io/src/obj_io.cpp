@@ -794,6 +794,8 @@ pcl::OBJReader::read (const std::string &file_name, pcl::TextureMesh &mesh,
   std::size_t v_idx = 0;
   std::size_t f_idx = 0;
   std::size_t vt_idx = 0;
+  bool has_synthetic_material = false;
+  uindex_t synthetic_material_idx = 0;
   std::string line;
   std::vector<std::string> st;
   std::vector<Eigen::Vector2f, Eigen::aligned_allocator<Eigen::Vector2f> > coordinates;
@@ -982,6 +984,24 @@ pcl::OBJReader::read (const std::string &file_name, pcl::TextureMesh &mesh,
             tex_indices.vertices.push_back(vt);
           }
         }
+        if (mesh.tex_polygons.empty ())
+        {
+          // Faces before any usemtl belong to an unnamed default material.
+          mesh.tex_polygons.emplace_back ();
+          mesh.tex_coord_indices.emplace_back ();
+          mesh.tex_materials.emplace_back ();
+          // Give the default material a nonempty, distinctive name:
+          // saveOBJFile writes "usemtl <tex_name>", and an empty name
+          // would produce a bare "usemtl" record whose reload reads past
+          // the end of the parsed line.  The distinctive name also keeps
+          // the synthetic entry from shadowing an explicit material of
+          // the same name; any residual clash is resolved after parsing.
+          mesh.tex_materials.back ().tex_name = "__pcl_default_material__";
+          has_synthetic_material = true;
+          synthetic_material_idx = static_cast<uindex_t> (mesh.tex_materials.size ()) - 1;
+          mesh.tex_coordinates.push_back (coordinates);
+          coordinates.clear ();
+        }
         mesh.tex_polygons.back ().push_back (face_vertices);
         mesh.tex_coord_indices.back ().push_back (tex_indices);
         ++f_idx;
@@ -1000,6 +1020,39 @@ pcl::OBJReader::read (const std::string &file_name, pcl::TextureMesh &mesh,
     PCL_ERROR ("[pcl::OBJReader::read] %s\n", exception.what ());
     fs.close ();
     return (-1);
+  }
+
+  // Texture coordinates read after the last material/group boundary can
+  // still be referenced by faces of the current group: append any pending
+  // coordinates to that group's table so no face ends up referencing a
+  // coordinate that would otherwise be discarded.  The buffer is cleared
+  // at every boundary flush, so this cannot duplicate stored entries.
+  if (!coordinates.empty () && !mesh.tex_coordinates.empty ())
+    mesh.tex_coordinates.back ().insert (mesh.tex_coordinates.back ().end (),
+                                         coordinates.begin (), coordinates.end ());
+
+  // The synthetic material must not shadow an explicitly named one: if
+  // the file itself uses the synthetic name, saveOBJFile would write two
+  // material definitions with that name, and getMaterial would pick the
+  // synthetic definition first on reload, hiding the explicit material's
+  // properties.  Rename the synthetic entry until its name is unique.
+  if (has_synthetic_material)
+  {
+    bool unique = false;
+    while (!unique)
+    {
+      unique = true;
+      for (uindex_t m = 0; m < mesh.tex_materials.size (); ++m)
+      {
+        if (m == synthetic_material_idx)
+          continue;
+        if (mesh.tex_materials[m].tex_name == mesh.tex_materials[synthetic_material_idx].tex_name)
+        {
+          mesh.tex_materials[synthetic_material_idx].tex_name += "_synthetic";
+          unique = false;
+        }
+      }
+    }
   }
 
   if (!normal_mapping.empty())
