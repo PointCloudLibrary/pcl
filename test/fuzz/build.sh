@@ -87,3 +87,21 @@ zip $OUT/pcd_reader_fuzzer_seed_corpus.zip \
         $SRC/pcl/test/pcl_logo.pcd
 cp pcd_reader_fuzzer.dict $OUT/
 
+# ifs_reader_fuzzer
+$CXX $CXXFLAGS -DPCLAPI_EXPORTS \
+        -I/src/pcl/build/include -I/src/pcl/common/include \
+        -I/src/pcl/dssdk/include \
+        -I/src/pcl/io/include -isystem /usr/include/eigen3 \
+        -O2 -g -DNDEBUG -fPIC -std=c++17 \
+        -o ifs_reader_fuzzer.o -c ifs_reader_fuzzer.cpp
+
+$CXX $CXXFLAGS $LIB_FUZZING_ENGINE ifs_reader_fuzzer.o \
+        ../../build/lib/libpcl_io.a ../../build/lib/libpcl_io_ply.a \
+        ../../build/lib/libpcl_common.a \
+        /usr/local/lib/libboost_filesystem.a /usr/local/lib/libboost_iostreams.a \
+        -o $OUT/ifs_reader_fuzzer -lm
+
+python3 gen_ifs_seeds.py ifs_seed_corpus
+zip $OUT/ifs_reader_fuzzer_seed_corpus.zip ifs_seed_corpus/*.ifs
+cp ifs_reader_fuzzer.dict $OUT/
+
