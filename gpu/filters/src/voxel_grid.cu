@@ -19,7 +19,6 @@
 #include "internal.hpp"
 
 #include <cmath>
-#include <cstdint>
 #include <limits>
 
 namespace pcl::device {
@@ -80,6 +79,28 @@ struct PointStatsOp {
     return stats;
   }
 };
+
+/** \brief Compute the first voxel and number of voxels along one grid axis. */
+bool
+computeGridAxis(float min_point,
+                float max_point,
+                float inverse_leaf_size,
+                int& min_box,
+                int& division)
+{
+  // Match the kernel's float arithmetic before widening to compare exact int limits.
+  const double first = floorf(min_point * inverse_leaf_size);
+  const double last = floorf(max_point * inverse_leaf_size);
+  const double count = last - first + 1;
+  constexpr int max_int = std::numeric_limits<int>::max();
+  if (first >= std::numeric_limits<int>::min() && last <= max_int && count >= 1 &&
+      count <= max_int) {
+    min_box = static_cast<int>(first);
+    division = static_cast<int>(count);
+    return true;
+  }
+  return false;
+}
 
 /** \brief Computes the voxel index and the original index of every point. The voxel
  * index is the index of the voxel in the aligned bounding box of the input cloud,
@@ -215,27 +236,17 @@ VoxelGridImpl::run(const DeviceArray<float4>& input,
   const float3 inverse_leaf_size =
       make_float3(1.f / leaf_size.x, 1.f / leaf_size.y, 1.f / leaf_size.z);
 
-  // The grid is aligned to the bounding box of the input cloud
-  const int3 min_box =
-      make_int3(static_cast<int>(floorf(min_point.x * inverse_leaf_size.x)),
-                static_cast<int>(floorf(min_point.y * inverse_leaf_size.y)),
-                static_cast<int>(floorf(min_point.z * inverse_leaf_size.z)));
-  const int3 max_box =
-      make_int3(static_cast<int>(floorf(max_point.x * inverse_leaf_size.x)),
-                static_cast<int>(floorf(max_point.y * inverse_leaf_size.y)),
-                static_cast<int>(floorf(max_point.z * inverse_leaf_size.z)));
-  const int3 division = make_int3(
-      max_box.x - min_box.x + 1, max_box.y - min_box.y + 1, max_box.z - min_box.z + 1);
-
-  // Check that the leaf size is not too small, given the size of the data
-  const std::int64_t dx =
-      static_cast<std::int64_t>((max_point.x - min_point.x) * inverse_leaf_size.x) + 1;
-  const std::int64_t dy =
-      static_cast<std::int64_t>((max_point.y - min_point.y) * inverse_leaf_size.y) + 1;
-  const std::int64_t dz =
-      static_cast<std::int64_t>((max_point.z - min_point.z) * inverse_leaf_size.z) + 1;
-  if (dx * dy * dz >
-      static_cast<std::int64_t>(std::numeric_limits<std::int32_t>::max())) {
+  int3 min_box, division;
+  const bool valid_bounds =
+      computeGridAxis(
+          min_point.x, max_point.x, inverse_leaf_size.x, min_box.x, division.x) &&
+      computeGridAxis(
+          min_point.y, max_point.y, inverse_leaf_size.y, min_box.y, division.y) &&
+      computeGridAxis(
+          min_point.z, max_point.z, inverse_leaf_size.z, min_box.z, division.z);
+  // Check the kernel's grid dimensions without overflowing their product.
+  if (!valid_bounds ||
+      division.x > std::numeric_limits<int>::max() / division.y / division.z) {
     voxel_index_overflow = true;
     return {};
   }
