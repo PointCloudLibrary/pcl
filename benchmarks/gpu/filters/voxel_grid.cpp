@@ -21,13 +21,25 @@
 
 using PointCloud = pcl::PointCloud<pcl::PointXYZ>;
 
+static PointCloud::Ptr
+loadCloud(benchmark::State& state, const std::string& file)
+{
+  auto cloud = pcl::make_shared<PointCloud>();
+  pcl::PCDReader reader;
+  if (reader.read(file, *cloud) < 0) {
+    state.SkipWithError(("Failed to read PCD file: " + file).c_str());
+    return {};
+  }
+  return cloud;
+}
+
 //  run pcl::VoxelGrid, used as a baseline
 static void
 BM_VoxelGridCpu(benchmark::State& state, const std::string& file)
 {
-  auto cloud = pcl::make_shared<PointCloud>();
-  pcl::PCDReader reader;
-  reader.read(file, *cloud);
+  const auto cloud = loadCloud(state, file);
+  if (!cloud)
+    return;
 
   pcl::VoxelGrid<pcl::PointXYZ> filter;
   filter.setLeafSize(0.01f, 0.01f, 0.01f);
@@ -44,9 +56,9 @@ BM_VoxelGridCpu(benchmark::State& state, const std::string& file)
 static void
 BM_VoxelGridGpu(benchmark::State& state, const std::string& file)
 {
-  auto cloud = pcl::make_shared<PointCloud>();
-  pcl::PCDReader reader;
-  reader.read(file, *cloud);
+  const auto cloud = loadCloud(state, file);
+  if (!cloud)
+    return;
 
   pcl::gpu::VoxelGrid::PointCloudGPU device_input;
   device_input.upload(cloud->data(), cloud->size());
@@ -68,9 +80,9 @@ BM_VoxelGridGpu(benchmark::State& state, const std::string& file)
 static void
 BM_VoxelGridGpuWithDownload(benchmark::State& state, const std::string& file)
 {
-  auto cloud = pcl::make_shared<PointCloud>();
-  pcl::PCDReader reader;
-  reader.read(file, *cloud);
+  const auto cloud = loadCloud(state, file);
+  if (!cloud)
+    return;
 
   pcl::gpu::VoxelGrid filter;
   filter.setLeafSize(0.01f, 0.01f, 0.01f);
@@ -87,9 +99,9 @@ BM_VoxelGridGpuWithDownload(benchmark::State& state, const std::string& file)
 static void
 BM_VoxelGridGpuWithUploadDownload(benchmark::State& state, const std::string& file)
 {
-  auto cloud = pcl::make_shared<PointCloud>();
-  pcl::PCDReader reader;
-  reader.read(file, *cloud);
+  const auto cloud = loadCloud(state, file);
+  if (!cloud)
+    return;
 
   pcl::gpu::VoxelGrid filter;
   filter.setLeafSize(0.01f, 0.01f, 0.01f);
