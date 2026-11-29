@@ -445,6 +445,90 @@ Edge<PointInT, PointOutT>::canny(const pcl::PointCloud<PointInT>& input_x,
 
 template <typename PointInT, typename PointOutT>
 void
+Edge<PointInT, PointOutT>::computeDerivativeXCentral(
+    pcl::PointCloud<PointOutT>& output)
+{
+  convolution_.setInputCloud(input_);
+
+  pcl::PointCloud<PointXYZI>::Ptr kernel_cloud(new pcl::PointCloud<PointXYZI>);
+  kernel_.setKernelType(kernel<PointXYZI>::DERIVATIVE_CENTRAL_X);
+  kernel_.fetchKernel(*kernel_cloud);
+  convolution_.setKernel(*kernel_cloud);
+  convolution_.filter(output);
+}
+
+template <typename PointInT, typename PointOutT>
+void
+Edge<PointInT, PointOutT>::computeDerivativeYCentral(
+    pcl::PointCloud<PointOutT>& output)
+{
+  convolution_.setInputCloud(input_);
+
+  pcl::PointCloud<PointXYZI>::Ptr kernel_cloud(new pcl::PointCloud<PointXYZI>);
+  kernel_.setKernelType(kernel<PointXYZI>::DERIVATIVE_CENTRAL_Y);
+  kernel_.fetchKernel(*kernel_cloud);
+  convolution_.setKernel(*kernel_cloud);
+  convolution_.filter(output);
+}
+
+template <typename PointInT, typename PointOutT>
+void
+Edge<PointInT, PointOutT>::computeDerivativeXForward(
+    pcl::PointCloud<PointOutT>& output)
+{
+  convolution_.setInputCloud(input_);
+
+  pcl::PointCloud<PointXYZI>::Ptr kernel_cloud(new pcl::PointCloud<PointXYZI>);
+  kernel_.setKernelType(kernel<PointXYZI>::DERIVATIVE_FORWARD_X);
+  kernel_.fetchKernel(*kernel_cloud);
+  convolution_.setKernel(*kernel_cloud);
+  convolution_.filter(output);
+}
+
+template <typename PointInT, typename PointOutT>
+void
+Edge<PointInT, PointOutT>::computeDerivativeYForward(
+    pcl::PointCloud<PointOutT>& output)
+{
+  convolution_.setInputCloud(input_);
+
+  pcl::PointCloud<PointXYZI>::Ptr kernel_cloud(new pcl::PointCloud<PointXYZI>);
+  kernel_.setKernelType(kernel<PointXYZI>::DERIVATIVE_FORWARD_Y);
+  kernel_.fetchKernel(*kernel_cloud);
+  convolution_.setKernel(*kernel_cloud);
+  convolution_.filter(output);
+}
+
+template <typename PointInT, typename PointOutT>
+void
+Edge<PointInT, PointOutT>::computeDerivativeXBackward(
+    pcl::PointCloud<PointOutT>& output)
+{
+  convolution_.setInputCloud(input_);
+
+  pcl::PointCloud<PointXYZI>::Ptr kernel_cloud(new pcl::PointCloud<PointXYZI>);
+  kernel_.setKernelType(kernel<PointXYZI>::DERIVATIVE_BACKWARD_X);
+  kernel_.fetchKernel(*kernel_cloud);
+  convolution_.setKernel(*kernel_cloud);
+  convolution_.filter(output);
+}
+
+template <typename PointInT, typename PointOutT>
+void
+Edge<PointInT, PointOutT>::computeDerivativeYBackward(
+    pcl::PointCloud<PointOutT>& output)
+{
+  convolution_.setInputCloud(input_);
+
+  pcl::PointCloud<PointXYZI>::Ptr kernel_cloud(new pcl::PointCloud<PointXYZI>);
+  kernel_.setKernelType(kernel<PointXYZI>::DERIVATIVE_BACKWARD_Y);
+  kernel_.fetchKernel(*kernel_cloud);
+  convolution_.setKernel(*kernel_cloud);
+  convolution_.filter(output);
+}
+
+template <typename PointInT, typename PointOutT>
+void
 Edge<PointInT, PointOutT>::detectEdgeLoG(const float kernel_sigma,
                                          const float kernel_size,
                                          pcl::PointCloud<PointOutT>& output)

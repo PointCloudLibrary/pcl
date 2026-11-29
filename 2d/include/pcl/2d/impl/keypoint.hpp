@@ -45,165 +45,195 @@
 #include <pcl/2d/edge.h>
 #include <pcl/2d/keypoint.h> // for pcl::Keypoint
 
+#include <cmath>
 #include <limits>
 
 namespace pcl {
 
-template <typename ImageType>
+template <typename PointT>
 void
-Keypoint<ImageType>::harrisCorner(ImageType& output,
-                                  ImageType& input,
-                                  const float sigma_d,
-                                  const float sigma_i,
-                                  const float alpha,
-                                  const float thresh)
+Keypoint<PointT>::gaussianSmooth(pcl::PointCloud<PointT>& output,
+                                 const pcl::PointCloud<PointT>& input,
+                                 const int kernel_size,
+                                 const float sigma)
 {
-  /*creating the gaussian kernels*/
-  ImageType kernel_d;
-  ImageType kernel_i;
-  conv_2d.gaussianKernel(5, sigma_d, kernel_d);
-  conv_2d.gaussianKernel(5, sigma_i, kernel_i);
+  pcl::PointCloud<PointT> kernel_cloud;
+  kernel_.setKernelSize(kernel_size);
+  kernel_.setKernelSigma(sigma);
+  kernel_.setKernelType(kernel<PointT>::GAUSSIAN);
+  kernel_.fetchKernel(kernel_cloud);
 
+  conv_2d.setKernel(kernel_cloud);
+  conv_2d.setInputCloud(input.makeShared());
+  conv_2d.filter(output);
+}
+
+template <typename PointT>
+void
+Keypoint<PointT>::harrisCorner(pcl::PointCloud<PointT>& output,
+                               const pcl::PointCloud<PointT>& input,
+                               const float sigma_d,
+                               const float sigma_i,
+                               const float alpha,
+                               const float thresh)
+{
   /*scaling the image with differentiation scale*/
-  ImageType smoothed_image;
-  conv_2d.convolve(smoothed_image, kernel_d, input);
+  pcl::PointCloud<PointT> smoothed_image;
+  gaussianSmooth(smoothed_image, input, 5, sigma_d);
 
   /*image derivatives*/
-  ImageType I_x, I_y;
-  edge_detection.ComputeDerivativeXCentral(I_x, smoothed_image);
-  edge_detection.ComputeDerivativeYCentral(I_y, smoothed_image);
+  pcl::PointCloud<PointT> I_x, I_y;
+  edge_detection.setInputCloud(smoothed_image.makeShared());
+  edge_detection.computeDerivativeXCentral(I_x);
+  edge_detection.computeDerivativeYCentral(I_y);
 
   /*second moment matrix*/
-  ImageType I_x2, I_y2, I_xI_y;
+  pcl::PointCloud<PointT> I_x2, I_y2, I_xI_y;
   imageElementMultiply(I_x2, I_x, I_x);
   imageElementMultiply(I_y2, I_y, I_y);
   imageElementMultiply(I_xI_y, I_x, I_y);
 
   /*scaling second moment matrix with integration scale*/
-  ImageType M00, M10, M11;
-  conv_2d.convolve(M00, kernel_i, I_x2);
-  conv_2d.convolve(M10, kernel_i, I_xI_y);
-  conv_2d.convolve(M11, kernel_i, I_y2);
+  pcl::PointCloud<PointT> M00, M10, M11;
+  gaussianSmooth(M00, I_x2, 5, sigma_i);
+  gaussianSmooth(M10, I_xI_y, 5, sigma_i);
+  gaussianSmooth(M11, I_y2, 5, sigma_i);
 
   /*harris function*/
-  const std::size_t height = input.size();
-  const std::size_t width = input[0].size();
-  output.resize(height);
-  for (std::size_t i = 0; i < height; i++) {
-    output[i].resize(width);
-    for (std::size_t j = 0; j < width; j++) {
-      output[i][j] = M00[i][j] * M11[i][j] - (M10[i][j] * M10[i][j]) -
-                     alpha * ((M00[i][j] + M11[i][j]) * (M00[i][j] + M11[i][j]));
-      if (thresh != 0) {
-        if (output[i][j] < thresh)
-          output[i][j] = 0;
-        else
-          output[i][j] = 255;
-      }
+  const int height = static_cast<int>(input.height);
+  const int width = static_cast<int>(input.width);
+  output.resize(static_cast<pcl::uindex_t>(width), static_cast<pcl::uindex_t>(height));
+  for (int i = 0; i < height; i++) {
+    for (int j = 0; j < width; j++) {
+      const float m00 = M00(j, i).intensity;
+      const float m10 = M10(j, i).intensity;
+      const float m11 = M11(j, i).intensity;
+      output(j, i).intensity =
+          m00 * m11 - m10 * m10 - alpha * (m00 + m11) * (m00 + m11);
     }
   }
 
-  /*local maxima*/
-  for (std::size_t i = 1; i < height - 1; i++) {
-    for (std::size_t j = 1; j < width - 1; j++) {
-      if (output[i][j] > output[i - 1][j - 1] && output[i][j] > output[i - 1][j] &&
-          output[i][j] > output[i - 1][j + 1] && output[i][j] > output[i][j - 1] &&
-          output[i][j] > output[i][j + 1] && output[i][j] > output[i + 1][j - 1] &&
-          output[i][j] > output[i + 1][j] && output[i][j] > output[i + 1][j + 1])
+  /*local maxima: suppress every pixel that is not strictly greater than all
+   * of its 8 neighbours. This must run on the raw response: thresholding
+   * first would flatten every above-threshold pixel to 255 and no pixel
+   * could ever be strictly greater than its neighbours. */
+  for (int i = 1; i < height - 1; i++) {
+    for (int j = 1; j < width - 1; j++) {
+      if (output(j, i).intensity > output(j - 1, i - 1).intensity &&
+          output(j, i).intensity > output(j, i - 1).intensity &&
+          output(j, i).intensity > output(j + 1, i - 1).intensity &&
+          output(j, i).intensity > output(j - 1, i).intensity &&
+          output(j, i).intensity > output(j + 1, i).intensity &&
+          output(j, i).intensity > output(j - 1, i + 1).intensity &&
+          output(j, i).intensity > output(j, i + 1).intensity &&
+          output(j, i).intensity > output(j + 1, i + 1).intensity)
         ;
       else
-        output[i][j] = 0;
+        output(j, i).intensity = 0;
+    }
+  }
+
+  /*threshold the surviving maxima*/
+  if (thresh != 0) {
+    for (auto& point : output) {
+      if (point.intensity < thresh)
+        point.intensity = 0;
+      else
+        point.intensity = 255;
     }
   }
 }
 
-template <typename ImageType>
+template <typename PointT>
 void
-Keypoint<ImageType>::hessianBlob(ImageType& output,
-                                 ImageType& input,
-                                 const float sigma,
-                                 bool SCALED)
+Keypoint<PointT>::hessianBlob(pcl::PointCloud<PointT>& output,
+                              const pcl::PointCloud<PointT>& input,
+                              const float sigma,
+                              bool scaled)
 {
-  /*creating the gaussian kernels*/
-  ImageType kernel, cornerness;
-  conv_2d.gaussianKernel(5, sigma, kernel);
-
   /*scaling the image with differentiation scale*/
-  ImageType smoothed_image;
-  conv_2d.convolve(smoothed_image, kernel, input);
+  pcl::PointCloud<PointT> smoothed_image;
+  gaussianSmooth(smoothed_image, input, 5, sigma);
 
   /*image derivatives*/
-  ImageType I_x, I_y;
-  edge_detection.ComputeDerivativeXCentral(I_x, smoothed_image);
-  edge_detection.ComputeDerivativeYCentral(I_y, smoothed_image);
+  pcl::PointCloud<PointT> I_x, I_y;
+  edge_detection.setInputCloud(smoothed_image.makeShared());
+  edge_detection.computeDerivativeXCentral(I_x);
+  edge_detection.computeDerivativeYCentral(I_y);
 
-  /*second moment matrix*/
-  ImageType I_xx, I_yy, I_xy;
-  edge_detection.ComputeDerivativeXCentral(I_xx, I_x);
-  edge_detection.ComputeDerivativeYCentral(I_xy, I_x);
-  edge_detection.ComputeDerivativeYCentral(I_yy, I_y);
+  /*second order derivatives*/
+  pcl::PointCloud<PointT> I_xx, I_yy, I_xy;
+  edge_detection.setInputCloud(I_x.makeShared());
+  edge_detection.computeDerivativeXCentral(I_xx);
+  edge_detection.computeDerivativeYCentral(I_xy);
+  edge_detection.setInputCloud(I_y.makeShared());
+  edge_detection.computeDerivativeYCentral(I_yy);
+
   /*Determinant of Hessian*/
-  const std::size_t height = input.size();
-  const std::size_t width = input[0].size();
+  const int height = static_cast<int>(input.height);
+  const int width = static_cast<int>(input.width);
+  pcl::PointCloud<PointT> cornerness;
+  cornerness.resize(static_cast<pcl::uindex_t>(width),
+                    static_cast<pcl::uindex_t>(height));
   float min = std::numeric_limits<float>::max();
   float max = std::numeric_limits<float>::lowest();
-  cornerness.resize(height);
-  for (std::size_t i = 0; i < height; i++) {
-    cornerness[i].resize(width);
-    for (std::size_t j = 0; j < width; j++) {
-      cornerness[i][j] =
-          sigma * sigma * (I_xx[i][j] + I_yy[i][j] - I_xy[i][j] * I_xy[i][j]);
-      if (SCALED) {
-        if (cornerness[i][j] < min)
-          min = cornerness[i][j];
-        if (cornerness[i][j] > max)
-          max = cornerness[i][j];
+  for (int i = 0; i < height; i++) {
+    for (int j = 0; j < width; j++) {
+      float& value = cornerness(j, i).intensity;
+      value = sigma * sigma *
+              (I_xx(j, i).intensity + I_yy(j, i).intensity -
+               I_xy(j, i).intensity * I_xy(j, i).intensity);
+      if (scaled) {
+        if (value < min)
+          min = value;
+        if (value > max)
+          max = value;
       }
     }
+  }
 
-    /*local maxima*/
-    output.resize(height);
-    output[0].resize(width);
-    output[height - 1].resize(width);
-    for (std::size_t i = 1; i < height - 1; i++) {
-      output[i].resize(width);
-      for (std::size_t j = 1; j < width - 1; j++) {
-        if (SCALED)
-          output[i][j] = ((cornerness[i][j] - min) / (max - min));
-        else
-          output[i][j] = cornerness[i][j];
-      }
+  output.resize(static_cast<pcl::uindex_t>(width), static_cast<pcl::uindex_t>(height));
+  for (auto& point : output)
+    point.intensity = 0.0f;
+  for (int i = 1; i < height - 1; i++) {
+    for (int j = 1; j < width - 1; j++) {
+      if (scaled)
+        output(j, i).intensity =
+            (max > min) ? ((cornerness(j, i).intensity - min) / (max - min)) : 0.0f;
+      else
+        output(j, i).intensity = cornerness(j, i).intensity;
     }
   }
 }
 
-template <typename ImageType>
+template <typename PointT>
 void
-Keypoint<ImageType>::hessianBlob(ImageType& output,
-                                 ImageType& input,
-                                 const float start_scale,
-                                 const float scaling_factor,
-                                 const int num_scales)
+Keypoint<PointT>::hessianBlob(pcl::PointCloud<PointT>& output,
+                              const pcl::PointCloud<PointT>& input,
+                              const float start_scale,
+                              const float scaling_factor,
+                              const int num_scales)
 {
-  const std::size_t height = input.size();
-  const std::size_t width = input[0].size();
+  const int height = static_cast<int>(input.height);
+  const int width = static_cast<int>(input.width);
   const int local_search_radius = 1;
   float scale = start_scale;
-  std::vector<ImageType> cornerness;
-  cornerness.resize(num_scales);
+  std::vector<pcl::PointCloud<PointT>> cornerness(num_scales);
   for (int i = 0; i < num_scales; i++) {
     hessianBlob(cornerness[i], input, scale, false);
     scale *= scaling_factor;
   }
-  for (std::size_t i = 0; i < height; i++) {
-    for (std::size_t j = 0; j < width; j++) {
+  output.resize(static_cast<pcl::uindex_t>(width), static_cast<pcl::uindex_t>(height));
+  for (auto& point : output)
+    point.intensity = 0.0f;
+  for (int i = 0; i < height; i++) {
+    for (int j = 0; j < width; j++) {
       float scale_max = std::numeric_limits<float>::min();
       /*default output in case of no blob at the current point is 0*/
-      output[i][j] = 0;
       for (int k = 0; k < num_scales; k++) {
         /*check if the current point (k,i,j) is a maximum in the defined search radius*/
         bool non_max_flag = false;
-        const float local_max = cornerness[k][i][j];
+        const float local_max = cornerness[k](j, i).intensity;
         for (int n = -local_search_radius; n <= local_search_radius; n++) {
           if (n + k < 0 || n + k >= num_scales)
             continue;
@@ -213,7 +243,7 @@ Keypoint<ImageType>::hessianBlob(ImageType& output,
             for (int m = -local_search_radius; m <= local_search_radius; m++) {
               if (m + j < 0 || m + j >= width)
                 continue;
-              if (cornerness[n + k][l + i][m + j] > local_max) {
+              if (cornerness[n + k](m + j, l + i).intensity > local_max) {
                 non_max_flag = true;
                 break;
               }
@@ -227,11 +257,12 @@ Keypoint<ImageType>::hessianBlob(ImageType& output,
         /*if the current point is a point of local maximum, check if it is a maximum
          * point across scales*/
         if (!non_max_flag) {
-          if (cornerness[k][i][j] > scale_max) {
-            scale_max = cornerness[k][i][j];
+          if (cornerness[k](j, i).intensity > scale_max) {
+            scale_max = cornerness[k](j, i).intensity;
             /*output indicates the scale at which the blob is found at the current
              * location in the image*/
-            output[i][j] = start_scale * pow(scaling_factor, k);
+            output(j, i).intensity =
+                start_scale * std::pow(scaling_factor, k);
           }
         }
       }
@@ -239,19 +270,18 @@ Keypoint<ImageType>::hessianBlob(ImageType& output,
   }
 }
 
-template <typename ImageType>
+template <typename PointT>
 void
-Keypoint<ImageType>::imageElementMultiply(ImageType& output,
-                                          ImageType& input1,
-                                          ImageType& input2)
+Keypoint<PointT>::imageElementMultiply(pcl::PointCloud<PointT>& output,
+                                       const pcl::PointCloud<PointT>& input1,
+                                       const pcl::PointCloud<PointT>& input2)
 {
-  const std::size_t height = input1.size();
-  const std::size_t width = input1[0].size();
-  output.resize(height);
-  for (std::size_t i = 0; i < height; i++) {
-    output[i].resize(width);
-    for (std::size_t j = 0; j < width; j++) {
-      output[i][j] = input1[i][j] * input2[i][j];
+  const int height = static_cast<int>(input1.height);
+  const int width = static_cast<int>(input1.width);
+  output.resize(static_cast<pcl::uindex_t>(width), static_cast<pcl::uindex_t>(height));
+  for (int i = 0; i < height; i++) {
+    for (int j = 0; j < width; j++) {
+      output(j, i).intensity = input1(j, i).intensity * input2(j, i).intensity;
     }
   }
 }
