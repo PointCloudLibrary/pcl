@@ -83,7 +83,8 @@ struct PointStatsOp {
 
 /** \brief Computes the voxel index and the original index of every point. The voxel
  * index is the index of the voxel in the aligned bounding box of the input cloud,
- * computed row-major, exactly like in pcl::VoxelGrid. */
+ * computed row-major, exactly like in pcl::VoxelGrid. Points with non-finite
+ * coordinates receive invalid_voxel_index so they sort after all valid voxels. */
 __global__ void
 computeVoxelIndicesKernel(const float4* __restrict__ points,
                           const std::size_t point_count,
@@ -114,7 +115,8 @@ computeVoxelIndicesKernel(const float4* __restrict__ points,
                                                    ijk2 * division.x * division.y);
 }
 
-/** \brief Marks the voxels that are part of the output cloud. */
+/** \brief Marks voxels that contain at least min_points_per_voxel points, excluding
+ * the final group of non-finite points if present. */
 __global__ void
 markKeptVoxelsKernel(const unsigned int* __restrict__ run_counts,
                      const unsigned int run_count,

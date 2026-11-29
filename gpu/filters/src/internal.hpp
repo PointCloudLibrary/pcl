@@ -33,7 +33,7 @@ public:
    * \param[in] input the input cloud
    * \param[in] leaf_size the leaf size of the voxel grid
    * \param[in] min_points_per_voxel the minimum number of points per voxel
-   * \param[out] output the downsampled cloud
+   * \param[out] output the downsampled cloud, which may be the same array as input
    * \param[out] voxel_index_overflow true if the voxel indices would overflow
    */
   void

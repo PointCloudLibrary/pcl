@@ -58,7 +58,7 @@ pcl::gpu::VoxelGrid::getMinimumPointsNumberPerVoxel() const
 }
 
 void
-pcl::gpu::VoxelGrid::setInputCloud(const PointCloud& input)
+pcl::gpu::VoxelGrid::setInputCloud(const PointCloudGPU& input)
 {
   input_ = input;
   input_header_ = pcl::PCLHeader();
@@ -74,30 +74,39 @@ pcl::gpu::VoxelGrid::setInputCloud(const PointCloudHost& input)
   input_sensor_orientation_ = input.sensor_orientation_;
 
   // Detach from any caller-owned device buffer before uploading the host cloud.
-  input_ = PointCloud();
+  input_ = PointCloudGPU();
   if (input.empty())
     return;
   input_.upload(input.data(), input.size());
 }
 
 void
-pcl::gpu::VoxelGrid::filter(PointCloud& output)
+pcl::gpu::VoxelGrid::setInputCloud(const PointCloudHost::ConstPtr& input)
+{
+  if (input)
+    setInputCloud(*input);
+  else
+    setInputCloud(PointCloudHost{});
+}
+
+void
+pcl::gpu::VoxelGrid::filter(PointCloudGPU& output)
 {
   if (input_.empty()) {
     PCL_WARN("[pcl::gpu::VoxelGrid::filter] No input dataset given!\n");
-    output = PointCloud();
+    output = PointCloudGPU();
     return;
   }
 
   if (leaf_size_.minCoeff() <= 0.f) {
     PCL_ERROR("[pcl::gpu::VoxelGrid::filter] Leaf size is invalid, use setLeafSize() "
               "to set it!\n");
-    output = PointCloud();
+    output = PointCloudGPU();
     return;
   }
 
   // Keep a reference to the input buffer, the caller may pass the input cloud as output
-  const PointCloud input = input_;
+  const PointCloudGPU input = input_;
 
   bool voxel_index_overflow = false;
   impl_->applyFilter(reinterpret_cast<const DeviceArray<float4>&>(input),
@@ -118,7 +127,7 @@ pcl::gpu::VoxelGrid::filter(PointCloud& output)
 void
 pcl::gpu::VoxelGrid::filter(PointCloudHost& output)
 {
-  PointCloud output_device;
+  PointCloudGPU output_device;
   filter(output_device);
 
   const std::size_t output_size = output_device.size();

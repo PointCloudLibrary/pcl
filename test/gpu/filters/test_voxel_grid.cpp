@@ -48,7 +48,7 @@ createRandomCloud(std::size_t size, float range, unsigned int seed, bool dense =
 
 /** \brief Copies a device cloud to host memory. */
 PointCloud
-download(const pcl::gpu::VoxelGrid::PointCloud& device_cloud)
+download(const pcl::gpu::VoxelGrid::PointCloudGPU& device_cloud)
 {
   PointCloud cloud;
   cloud.points.resize(device_cloud.size());
@@ -158,14 +158,14 @@ TEST(PCL_GPU_VoxelGrid, DeviceToDevice)
   const auto input = createRandomCloud(50000, 1.f, 48);
   constexpr float leaf_size = 0.1f;
 
-  pcl::gpu::VoxelGrid::PointCloud device_input;
+  pcl::gpu::VoxelGrid::PointCloudGPU device_input;
   device_input.upload(input->data(), input->size());
 
   pcl::gpu::VoxelGrid gpu_filter;
   gpu_filter.setLeafSize(leaf_size, leaf_size, leaf_size);
   gpu_filter.setInputCloud(device_input);
 
-  pcl::gpu::VoxelGrid::PointCloud device_output;
+  pcl::gpu::VoxelGrid::PointCloudGPU device_output;
   gpu_filter.filter(device_output);
 
   expectEqualClouds(filterOnCpu(input, leaf_size), download(device_output));
@@ -179,7 +179,7 @@ TEST(PCL_GPU_VoxelGrid, FilterInPlace)
   const auto input = createRandomCloud(50000, 1.f, 50);
   constexpr float leaf_size = 0.1f;
 
-  pcl::gpu::VoxelGrid::PointCloud device_cloud;
+  pcl::gpu::VoxelGrid::PointCloudGPU device_cloud;
   device_cloud.upload(input->data(), input->size());
 
   pcl::gpu::VoxelGrid gpu_filter;
@@ -205,6 +205,33 @@ TEST(PCL_GPU_VoxelGrid, EmptyCloud)
   EXPECT_TRUE(output.empty());
 }
 
+TEST(PCL_GPU_VoxelGrid, HostCloudPointer)
+{
+  if (pcl::gpu::getCudaEnabledDeviceCount() == 0)
+    GTEST_SKIP() << "No CUDA device available";
+
+  auto input = createRandomCloud(1000, 1.f, 55);
+  input->header.frame_id = "sensor";
+  constexpr float leaf_size = 0.1f;
+  const auto expected = filterOnCpu(input, leaf_size);
+
+  pcl::gpu::VoxelGrid filter;
+  filter.setLeafSize(leaf_size, leaf_size, leaf_size);
+  filter.setInputCloud(input);
+  input->clear();
+  input->header.frame_id.clear();
+
+  PointCloud output;
+  filter.filter(output);
+  expectEqualClouds(expected, output);
+  EXPECT_EQ(output.header.frame_id, "sensor");
+
+  filter.setInputCloud(nullptr);
+  filter.filter(output);
+  EXPECT_TRUE(output.empty());
+  EXPECT_TRUE(output.header.frame_id.empty());
+}
+
 TEST(PCL_GPU_VoxelGrid, LeafSizeTooSmall)
 {
   if (pcl::gpu::getCudaEnabledDeviceCount() == 0)
@@ -223,7 +250,7 @@ TEST(PCL_GPU_VoxelGrid, HostInputDoesNotOverwriteDeviceCloud)
 
   const auto device_source = createRandomCloud(1000, 1.f, 51);
   const auto host_input = createRandomCloud(device_source->size(), 1.f, 52);
-  pcl::gpu::VoxelGrid::PointCloud device_input;
+  pcl::gpu::VoxelGrid::PointCloudGPU device_input;
   device_input.upload(device_source->data(), device_source->size());
 
   pcl::gpu::VoxelGrid filter;
@@ -251,7 +278,7 @@ TEST(PCL_GPU_VoxelGrid, NonFinitePointsInOverflowFallback)
 
   pcl::gpu::VoxelGrid filter;
   filter.setLeafSize(1e-4f, 1e-4f, 1e-4f);
-  pcl::gpu::VoxelGrid::PointCloud device_input;
+  pcl::gpu::VoxelGrid::PointCloudGPU device_input;
   device_input.upload(input.data(), input.size());
 
   PointCloud output;
@@ -342,7 +369,7 @@ TEST(PCL_GPU_VoxelGrid, DeviceInputResetsHostMetadata)
   PointCloud output;
   filter.filter(output);
 
-  pcl::gpu::VoxelGrid::PointCloud device_input;
+  pcl::gpu::VoxelGrid::PointCloudGPU device_input;
   device_input.upload(input->data(), input->size());
   filter.setInputCloud(device_input);
   filter.filter(output);

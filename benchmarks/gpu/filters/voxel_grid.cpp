@@ -48,14 +48,14 @@ BM_VoxelGridGpu(benchmark::State& state, const std::string& file)
   pcl::PCDReader reader;
   reader.read(file, *cloud);
 
-  pcl::gpu::VoxelGrid::PointCloud device_input;
+  pcl::gpu::VoxelGrid::PointCloudGPU device_input;
   device_input.upload(cloud->data(), cloud->size());
 
   pcl::gpu::VoxelGrid filter;
   filter.setLeafSize(0.01f, 0.01f, 0.01f);
   filter.setInputCloud(device_input);
 
-  pcl::gpu::VoxelGrid::PointCloud device_output;
+  pcl::gpu::VoxelGrid::PointCloudGPU device_output;
   filter.filter(device_output); // warm up
 
   for (auto _ : state) {
@@ -83,6 +83,24 @@ BM_VoxelGridGpuWithDownload(benchmark::State& state, const std::string& file)
   }
 }
 
+// Uploads the input, runs the GPU filter and downloads the output on each iteration.
+static void
+BM_VoxelGridGpuWithUploadDownload(benchmark::State& state, const std::string& file)
+{
+  auto cloud = pcl::make_shared<PointCloud>();
+  pcl::PCDReader reader;
+  reader.read(file, *cloud);
+
+  pcl::gpu::VoxelGrid filter;
+  filter.setLeafSize(0.01f, 0.01f, 0.01f);
+
+  PointCloud output;
+  for (auto _ : state) {
+    filter.setInputCloud(cloud);
+    filter.filter(output);
+  }
+}
+
 int
 main(int argc, char** argv)
 {
@@ -102,12 +120,12 @@ main(int argc, char** argv)
     // Initialize the CUDA context and load the kernels, so that this does not happen
     // while the first GPU benchmark is measured
     PointCloud host_cloud(1, 1);
-    pcl::gpu::VoxelGrid::PointCloud device_cloud;
+    pcl::gpu::VoxelGrid::PointCloudGPU device_cloud;
     device_cloud.upload(host_cloud.data(), host_cloud.size());
     pcl::gpu::VoxelGrid warm_up;
     warm_up.setLeafSize(0.01f, 0.01f, 0.01f);
     warm_up.setInputCloud(device_cloud);
-    pcl::gpu::VoxelGrid::PointCloud device_output;
+    pcl::gpu::VoxelGrid::PointCloudGPU device_output;
     warm_up.filter(device_output);
   }
 
@@ -124,6 +142,11 @@ main(int argc, char** argv)
       benchmark::RegisterBenchmark(("BM_VoxelGridGpuWithDownload_" + name).c_str(),
                                    &BM_VoxelGridGpuWithDownload,
                                    file)
+          ->Unit(benchmark::kMillisecond);
+      benchmark::RegisterBenchmark(
+          ("BM_VoxelGridGpuWithUploadDownload_" + name).c_str(),
+          &BM_VoxelGridGpuWithUploadDownload,
+          file)
           ->Unit(benchmark::kMillisecond);
     }
   }

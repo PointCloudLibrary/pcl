@@ -36,7 +36,7 @@ namespace gpu {
 class PCL_EXPORTS VoxelGrid {
 public:
   using PointType = pcl::PointXYZ; // todo: support
-  using PointCloud = DeviceArray<PointType>;
+  using PointCloudGPU = DeviceArray<PointType>;
   using PointCloudHost = pcl::PointCloud<PointType>;
 
   using Ptr = shared_ptr<VoxelGrid>;
@@ -86,7 +86,7 @@ public:
    * \param[in] input the input cloud
    */
   void
-  setInputCloud(const PointCloud& input);
+  setInputCloud(const PointCloudGPU& input);
 
   /** \brief Provide the input cloud in host memory. The cloud is copied to the GPU and
    * is used as it is for every consecutive filter call. Its header and sensor pose
@@ -96,11 +96,17 @@ public:
   void
   setInputCloud(const PointCloudHost& input);
 
-  /** \brief Downsample the input cloud and store the result in GPU memory.
-   * \param[out] output the downsampled cloud
+  /** \brief Upload the host cloud's points and preserve its header and sensor pose.
+   * \param[in] input the input cloud, or a null pointer to clear the input
    */
   void
-  filter(PointCloud& output);
+  setInputCloud(const PointCloudHost::ConstPtr& input);
+
+  /** \brief Downsample the input cloud and store the result in GPU memory.
+   * \param[out] output the downsampled cloud, which may be the input cloud
+   */
+  void
+  filter(PointCloudGPU& output);
 
   /** \brief Downsample the input cloud and store the result in host memory.
    * \param[out] output the downsampled cloud
@@ -111,7 +117,7 @@ public:
 private:
   Eigen::Vector3f leaf_size_;
   unsigned int min_points_per_voxel_;
-  PointCloud input_;
+  PointCloudGPU input_;
   pcl::PCLHeader input_header_;
   Eigen::Vector4f input_sensor_origin_ = Eigen::Vector4f::Zero();
   Eigen::Quaternionf input_sensor_orientation_ = Eigen::Quaternionf::Identity();
