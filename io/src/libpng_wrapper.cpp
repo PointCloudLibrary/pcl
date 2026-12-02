@@ -44,6 +44,7 @@
 #include <vector>
 #include <cstdlib>
 #include <cassert>
+#include <limits> // for numeric_limits
 #include <cstring> // for memcpy
 #include <iterator> // for back_inserter
 
@@ -246,13 +247,30 @@ namespace pcl
         return;
       }
 
+      // The element counts are formed from the (untrusted) header dimensions, and
+      // std::size_t is only 32 bit wide on a 32 bit target, so check both products
+      // here as well. A wrap would size the buffer smaller than the scanlines
+      // libpng goes on to write into it.
+      constexpr std::size_t max_elements = std::numeric_limits<std::size_t>::max ();
+      const std::size_t row_elements = static_cast<std::size_t> (png_width) * png_channels;
+      if (png_width > max_elements / png_channels ||
+          (row_elements != 0 && png_height > max_elements / row_elements))
+      {
+        PCL_ERROR ("[pcl::io::decodePNGImage] PNG dimensions %ux%u with %u channels "
+                   "exceed the addressable element count\n",
+                   static_cast<unsigned int> (png_width), static_cast<unsigned int> (png_height),
+                   png_channels);
+        width_arg = height_arg = 0;
+        channels_arg = 0;
+        imageData_arg.clear ();
+        png_destroy_read_struct (&png_ptr, &info_ptr, nullptr);
+        return;
+      }
+
       width_arg = png_width;
       height_arg = png_height;
       channels_arg = png_channels;
 
-      // Compute the element count in 64 bit so the product cannot wrap before the
-      // allocation, which would leave the buffer smaller than the rows libpng writes.
-      const std::size_t row_elements = static_cast<std::size_t> (png_width) * png_channels;
       imageData_arg.clear ();
       imageData_arg.resize (static_cast<std::size_t> (png_height) * row_elements);
 
