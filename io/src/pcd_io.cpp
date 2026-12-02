@@ -218,7 +218,10 @@ pcl::PCDReader::readHeader (std::istream &fs, pcl::PCLPointCloud2 &cloud,
           if (sstream.fail () || col_type < 1)
             throw "Invalid SIZE value specified (should be larger than 0).";
           cloud.fields[i].offset = static_cast<uindex_t> (offset);   // estimate and save the data offsets
-          offset += col_type;
+          // the counts are all 1 unless a COUNT line has already been read, in which
+          // case the offsets have to keep taking them into account: recomputing them
+          // from the sizes alone would leave the fields overlapping each other
+          offset += static_cast<std::int64_t> (cloud.fields[i].count) * col_type;
           if (offset > max_point_step)
             throw "Point size specified by <SIZE> is too large!";
           field_sizes[i] = col_type;                      // save a temporary copy
@@ -648,6 +651,16 @@ pcl::PCDReader::readBodyBinary (const unsigned char *map, pcl::PCLPointCloud2 &c
     }
     fields.resize (nri);
     fields_sizes.resize (nri);
+
+    // The loop below takes fsize bytes per point out of the decompressed buffer and
+    // writes them at the field offsets, which readHeader has bounded by point_step. A
+    // layout whose fields need more than that per point would run past both buffers,
+    // so reject it here, the same way the writer does in generateHeaderBinaryCompressed.
+    if (fsize > static_cast<int> (cloud.point_step))
+    {
+      PCL_ERROR ("[pcl::PCDReader::read] The size of the fields (%d) is larger than point_step (%u)!\n", fsize, cloud.point_step);
+      return (-1);
+    }
 
     // Unpack the xxyyzz to xyz
     std::vector<char*> pters (fields.size ());

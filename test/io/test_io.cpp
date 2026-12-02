@@ -1841,16 +1841,63 @@ TEST (PCL, PCDReaderFieldLayoutOutsidePoint)
 
   // COUNT after WIDTH: row_step has to follow the final point_step as well, it is
   // what fromPCLPointCloud2 uses to find the start of every row
-  std::istringstream iss_organized ("VERSION .7\nFIELDS x y\nSIZE 4 4\nTYPE F F\nWIDTH 2\nHEIGHT 2\nPOINTS 4\nCOUNT 1 2\nDATA ascii\n"
-                                    "1 2 3\n4 5 6\n7 8 9\n10 11 12\n");
+  std::istringstream iss_organized ("VERSION .7\nFIELDS x y z pad\nSIZE 4 4 4 4\nTYPE F F F F\nWIDTH 2\nHEIGHT 2\nPOINTS 4\nCOUNT 1 1 1 2\nDATA ascii\n"
+                                    "1 2 3 4 5\n6 7 8 9 10\n11 12 13 14 15\n16 17 18 19 20\n");
   pcl::PCLPointCloud2 organized;
   ASSERT_EQ (reader.readHeader (iss_organized, organized, origin, orientation, pcd_version, data_type, data_idx), 0);
-  EXPECT_EQ (organized.point_step, 12u);
-  EXPECT_EQ (organized.row_step, 24u);
-  EXPECT_EQ (organized.data.size (), 48u);
+  EXPECT_EQ (organized.point_step, 20u);
+  EXPECT_EQ (organized.row_step, 40u);
+  EXPECT_EQ (organized.data.size (), 80u);
   ASSERT_EQ (reader.readBodyASCII (iss_organized, organized, pcd_version), 0);
-  // first point of the second row, i.e. the one row_step bytes into the data
-  EXPECT_EQ (organized.at<float> (2, 0), 7.0f);
+  // read the second row back through the row stride, not through point_step
+  PointCloud<PointXYZ> organized_xyz;
+  pcl::fromPCLPointCloud2 (organized, organized_xyz);
+  ASSERT_EQ (organized_xyz.width, 2u);
+  ASSERT_EQ (organized_xyz.height, 2u);
+  EXPECT_EQ (organized_xyz.at (0, 1).x, 11.0f);
+  EXPECT_EQ (organized_xyz.at (1, 1).z, 18.0f);
+
+  // a second SIZE line recomputes the offsets, and has to keep the counts of an
+  // earlier COUNT line in them: dropping them would leave the fields overlapping
+  std::istringstream iss_resized ("VERSION .7\nFIELDS x y\nSIZE 4 4\nTYPE F F\nCOUNT 2 1\nSIZE 4 4\nWIDTH 1\nHEIGHT 1\nPOINTS 1\nDATA ascii\n");
+  pcl::PCLPointCloud2 resized;
+  ASSERT_EQ (reader.readHeader (iss_resized, resized, origin, orientation, pcd_version, data_type, data_idx), 0);
+  EXPECT_EQ (resized.point_step, 12u);
+  ASSERT_EQ (resized.fields.size (), 2u);
+  EXPECT_EQ (resized.fields[0].offset, 0u);
+  EXPECT_EQ (resized.fields[1].offset, 8u);
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+TEST (PCL, PCDReaderCompressedFieldsLargerThanPointStep)
+{
+  // The planar unpack loop of a binary_compressed body moves count * sizeof(datatype)
+  // bytes per field, which can add up to more than the point_step the SIZE line asked
+  // for: here each field keeps the default float32 datatype, so the three of them need
+  // twelve bytes out of a point of eight. That used to read past the decompressed
+  // buffer and write past cloud.data, so the reader has to reject the layout.
+  const std::string header = "VERSION .7\nFIELDS x y z\nSIZE 1 1 6\nWIDTH 1\nHEIGHT 1\nPOINTS 1\nDATA binary_compressed\n";
+  const std::uint32_t compressed_size = 9;    // 1 control byte + 8 literal bytes
+  const std::uint32_t uncompressed_size = 8;  // matches point_step * 1 point
+  std::string pcd_str = header;
+  pcd_str.append (reinterpret_cast<const char*> (&compressed_size), 4);
+  pcd_str.append (reinterpret_cast<const char*> (&uncompressed_size), 4);
+  pcd_str.push_back (static_cast<char> (0x07)); // literal run of (0x07 + 1) = 8 bytes
+  pcd_str.append (8, '\0');
+
+  Eigen::Vector4f origin;
+  Eigen::Quaternionf orientation;
+  int pcd_version = -1, data_type = -1;
+  unsigned int data_idx = 0;
+  std::istringstream iss (pcd_str, std::ios::binary);
+  PCDReader reader;
+  pcl::PCLPointCloud2 blob;
+  ASSERT_EQ (reader.readHeader (iss, blob, origin, orientation, pcd_version, data_type, data_idx), 0);
+  ASSERT_EQ (data_type, 2);
+  ASSERT_EQ (blob.point_step, 8u);
+
+  const auto *data = reinterpret_cast<const unsigned char *> (pcd_str.data ());
+  EXPECT_EQ (reader.readBodyBinary (data, blob, pcd_version, true, data_idx), -1);
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////
