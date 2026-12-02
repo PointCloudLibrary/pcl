@@ -17,6 +17,7 @@
 struct TestableHDLGrabber : public pcl::HDLGrabber
 {
   using HDLGrabber::HDLGrabber;
+  using HDLGrabber::HDL_MAX_NUM_LASERS;
   using HDLGrabber::laser_corrections_;
 };
 
@@ -39,6 +40,9 @@ TEST (PCL, HDLGrabberCorrectionsFileInvalidLaserId)
   {
     std::ofstream file (file_name);
     file << "<?xml version=\"1.0\"?>\n<boost_serialization><DB><points_>";
+    // an entry for every laser, so that no correction is left indeterminate
+    for (int id = 0; id < TestableHDLGrabber::HDL_MAX_NUM_LASERS; ++id)
+      writeCorrectionItem (file, std::to_string (id), 100.0);
     // laser ids outside [0, 64) must be ignored, not written past laser_corrections_
     writeCorrectionItem (file, "64", 1.0);
     writeCorrectionItem (file, "1000", 1.0);
