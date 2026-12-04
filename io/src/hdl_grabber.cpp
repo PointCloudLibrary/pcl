@@ -147,9 +147,8 @@ pcl::HDLGrabber::initialize (const std::string& correctionsFile)
 
   for (auto &laser_correction : laser_corrections_)
   {
-    HDLLaserCorrection correction = laser_correction;
-    laser_correction.sinVertOffsetCorrection = correction.verticalOffsetCorrection * correction.sinVertCorrection;
-    laser_correction.cosVertOffsetCorrection = correction.verticalOffsetCorrection * correction.cosVertCorrection;
+    laser_correction.sinVertOffsetCorrection = laser_correction.verticalOffsetCorrection * laser_correction.sinVertCorrection;
+    laser_correction.cosVertOffsetCorrection = laser_correction.verticalOffsetCorrection * laser_correction.cosVertCorrection;
   }
   sweep_xyz_signal_ = createSignal<sig_cb_velodyne_hdl_sweep_point_cloud_xyz> ();
   sweep_xyzrgba_signal_ = createSignal<sig_cb_velodyne_hdl_sweep_point_cloud_xyzrgba> ();
