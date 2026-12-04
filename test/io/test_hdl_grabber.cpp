@@ -55,6 +55,11 @@ TEST (PCL, HDLGrabberCorrectionsFileInvalidLaserId)
     TestableHDLGrabber grabber (file_name, "");
     EXPECT_DOUBLE_EQ (1.11, grabber.laser_corrections_[3].distanceCorrection);
     EXPECT_DOUBLE_EQ (-5.0, grabber.laser_corrections_[3].azimuthCorrection);
+    // the out-of-range entries must not end up on any laser, for example by
+    // being clamped or wrapped into the valid range
+    for (int id = 0; id < TestableHDLGrabber::HDL_MAX_NUM_LASERS; ++id)
+      EXPECT_DOUBLE_EQ (id == 3 ? 1.11 : 1.0, grabber.laser_corrections_[id].distanceCorrection)
+          << "laser id " << id;
   }
 
   std::remove (file_name.c_str ());
