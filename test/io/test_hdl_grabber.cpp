@@ -47,6 +47,9 @@ TEST (PCL, HDLGrabberCorrectionsFileInvalidLaserId)
     writeCorrectionItem (file, "64", 1.0);
     writeCorrectionItem (file, "1000", 1.0);
     writeCorrectionItem (file, "-2", 1.0);
+    // an id that does not fit in an int must not wrap into the valid range either
+    writeCorrectionItem (file, "4294967296", 1.0);
+    writeCorrectionItem (file, "-1", 1.0);
     writeCorrectionItem (file, "3", 111.0);
     file << "</points_></DB></boost_serialization>\n";
   }
