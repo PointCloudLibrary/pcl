@@ -344,14 +344,25 @@ function(find_external_library _component _lib _is_optional)
       list(APPEND PCL_${COMPONENT}_LINK_LIBRARIES "${${LIB}_LIBRARIES}")
       set(PCL_${COMPONENT}_LINK_LIBRARIES ${PCL_${COMPONENT}_LINK_LIBRARIES} PARENT_SCOPE)
       set(PCL_${LIB}_LIBRARIES ${${LIB}_LIBRARIES} PARENT_SCOPE) # Later appended to PCL_LIBRARIES
-    elseif(TARGET ${LIB}::${LIB})
-      # Some find modules (e.g. FindQhull, FindFLANN) only provide an
-      # imported target and never set ${LIB}_LIBRARIES. Attach the target
-      # to the component link interface, otherwise $<TARGET_RUNTIME_DLLS>
-      # omits its DLLs when only a single component is linked (see #6522).
-      list(APPEND PCL_${COMPONENT}_LINK_LIBRARIES ${LIB}::${LIB})
-      set(PCL_${COMPONENT}_LINK_LIBRARIES ${PCL_${COMPONENT}_LINK_LIBRARIES} PARENT_SCOPE)
-      set(PCL_${LIB}_LIBRARIES ${LIB}::${LIB} PARENT_SCOPE) # Later appended to PCL_LIBRARIES
+    endif()
+    if((${LIB} STREQUAL "QHULL" OR ${LIB} STREQUAL "FLANN") AND TARGET ${LIB}::${LIB})
+      # Attach the imported target to the component link interface as well,
+      # otherwise $<TARGET_RUNTIME_DLLS> omits its DLLs when only a single
+      # component is linked (see #6522). This must not be an elseif on
+      # ${LIB}_LIBRARIES: depending on how Qhull/FLANN were found (config
+      # package vs find module), ${LIB}_LIBRARIES may also be set, and the
+      # target would then never be attached.
+      if(NOT ${LIB}::${LIB} IN_LIST PCL_${COMPONENT}_LINK_LIBRARIES)
+        list(APPEND PCL_${COMPONENT}_LINK_LIBRARIES ${LIB}::${LIB})
+        set(PCL_${COMPONENT}_LINK_LIBRARIES ${PCL_${COMPONENT}_LINK_LIBRARIES} PARENT_SCOPE)
+      endif()
+      if(NOT DEFINED PCL_${LIB}_LIBRARIES)
+        set(PCL_${LIB}_LIBRARIES ${${LIB}_LIBRARIES})
+      endif()
+      if(NOT ${LIB}::${LIB} IN_LIST PCL_${LIB}_LIBRARIES)
+        list(APPEND PCL_${LIB}_LIBRARIES ${LIB}::${LIB})
+        set(PCL_${LIB}_LIBRARIES ${PCL_${LIB}_LIBRARIES} PARENT_SCOPE) # Later appended to PCL_LIBRARIES
+      endif()
     endif()
     if(${LIB}_DEFINITIONS AND NOT ${LIB} STREQUAL "VTK")
       list(APPEND PCL_${COMPONENT}_DEFINITIONS ${${LIB}_DEFINITIONS})
