@@ -30,17 +30,46 @@ endif()
 if(WITH_QHULL AND WITH_FLANN)
   # Forward the parent's Eigen3 location to the consumer configure: the
   # consumer's PCLConfig.cmake calls find_package(Eigen3 REQUIRED NO_MODULE),
-  # which fails when Eigen3 lives outside the default search paths.
+  # which fails when Eigen3 lives outside the default search paths. The same
+  # applies to the Qhull/flann config packages when they were found outside
+  # the default search paths.
   set(PCL_CONSUMER_DEP_HINTS "")
-  if(Eigen3_DIR)
-    list(APPEND PCL_CONSUMER_DEP_HINTS "-DEigen3_DIR=${Eigen3_DIR}")
+  foreach(_dep_dir Eigen3_DIR Qhull_DIR flann_DIR)
+    if(${_dep_dir})
+      list(APPEND PCL_CONSUMER_DEP_HINTS "-D${_dep_dir}=${${_dep_dir}}")
+    endif()
+  endforeach()
+  # The consumer must be configured the same way this build was, otherwise
+  # it cannot find the dependencies PCLConfig.cmake looks for: with a vcpkg
+  # toolchain (the Windows CI jobs) Boost/Qhull/flann config packages only
+  # exist under the vcpkg installed tree, which is reachable solely through
+  # the toolchain file, and a Visual Studio consumer also needs the same
+  # generator platform (x64 vs Win32) as the parent build.
+  set(PCL_CONSUMER_GENERATOR_ARGS -G "${CMAKE_GENERATOR}")
+  if(CMAKE_GENERATOR_PLATFORM)
+    list(APPEND PCL_CONSUMER_GENERATOR_ARGS -A "${CMAKE_GENERATOR_PLATFORM}")
+  endif()
+  if(CMAKE_GENERATOR_TOOLSET)
+    list(APPEND PCL_CONSUMER_GENERATOR_ARGS -T "${CMAKE_GENERATOR_TOOLSET}")
+  endif()
+  set(PCL_CONSUMER_ENV_HINTS "")
+  foreach(_env_var CMAKE_TOOLCHAIN_FILE VCPKG_TARGET_TRIPLET CMAKE_BUILD_TYPE)
+    if(${_env_var})
+      list(APPEND PCL_CONSUMER_ENV_HINTS "-D${_env_var}=${${_env_var}}")
+    endif()
+  endforeach()
+  if(CMAKE_PREFIX_PATH)
+    string(REPLACE ";" "\\;" _prefix_path "${CMAKE_PREFIX_PATH}")
+    list(APPEND PCL_CONSUMER_ENV_HINTS "-DCMAKE_PREFIX_PATH=${_prefix_path}")
   endif()
   add_test(NAME cmake_pcl_config_surface_external_deps
            COMMAND ${CMAKE_COMMAND}
+                   ${PCL_CONSUMER_GENERATOR_ARGS}
                    -S ${CMAKE_CURRENT_SOURCE_DIR}/test_pcl_config_external_deps
                    -B ${CMAKE_CURRENT_BINARY_DIR}/test_pcl_config_external_deps
                    -DPCL_DIR=${PCL_BINARY_DIR}
                    ${PCL_CONSUMER_DEP_HINTS}
+                   ${PCL_CONSUMER_ENV_HINTS}
                    -DCMAKE_MODULE_PATH=${PCL_SOURCE_DIR}/cmake/Modules
                    -DPCL_COMMON_INCLUDE_DIR=${PCL_SOURCE_DIR}/common/include
                    -DPCL_KDTREE_INCLUDE_DIR=${PCL_SOURCE_DIR}/kdtree/include
