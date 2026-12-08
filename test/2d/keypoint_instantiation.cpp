@@ -36,7 +36,7 @@
 
 #include <pcl/2d/keypoint.h> // for pcl::Keypoint
 
-#include <pcl/point_types.h> // for pcl::PointXYZ, pcl::PointXYZI
+#include <pcl/point_types.h> // for pcl::PointXYZ, pcl::PointXYZI, pcl::PointXYZINormal
 #include <pcl/test/gtest.h>  // for SUCCEED
 
 #include <cmath> // for std::isfinite
@@ -149,6 +149,34 @@ TEST (Keypoint, imageElementMultiplySquaresIntensity)
   EXPECT_EQ(output.height, 20);
   EXPECT_FLOAT_EQ(output(10, 10).intensity, 255.0f * 255.0f);
   EXPECT_FLOAT_EQ(output(0, 0).intensity, 0.0f);
+}
+
+/** Keypoint and Edge also instantiate for intensity-bearing point types
+ * other than PointXYZI, and a negative threshold does not turn suppressed
+ * pixels into corners. */
+TEST (Keypoint, otherIntensityPointTypesAndNegativeThreshold)
+{
+  pcl::PointCloud<pcl::PointXYZINormal> input;
+  input.width = 20;
+  input.height = 20;
+  input.resize(20 * 20);
+  for (auto& point : input)
+    point.intensity = 0.0f;
+
+  pcl::Keypoint<pcl::PointXYZINormal> keypoint;
+  pcl::PointCloud<pcl::PointXYZINormal> output;
+  keypoint.harrisCorner(output, input, 1.0f, 2.0f, 0.04f, -1.0f);
+  EXPECT_EQ(output.width, 20);
+  EXPECT_EQ(output.height, 20);
+  for (const auto& point : output)
+    EXPECT_FLOAT_EQ(point.intensity, 0.0f);
+
+  pcl::Edge<pcl::PointXYZI, pcl::PointXYZINormal> edge;
+  edge.setInputCloud(makeSquareImage().makeShared());
+  pcl::PointCloud<pcl::PointXYZINormal> derivative;
+  edge.computeDerivativeXCentral(derivative);
+  EXPECT_EQ(derivative.width, 20);
+  EXPECT_EQ(derivative.height, 20);
 }
 
 /** --[ */

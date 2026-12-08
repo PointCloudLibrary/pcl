@@ -47,6 +47,7 @@
 
 #include <cmath>
 #include <limits>
+#include <vector>
 
 namespace pcl {
 
@@ -116,30 +117,35 @@ Keypoint<PointT>::harrisCorner(pcl::PointCloud<PointT>& output,
   /*local maxima: suppress every pixel that is not strictly greater than all
    * of its 8 neighbours. This must run on the raw response: thresholding
    * first would flatten every above-threshold pixel to 255 and no pixel
-   * could ever be strictly greater than its neighbours. */
+   * could ever be strictly greater than its neighbours. Neighbours are read
+   * from an unchanged copy, so a pixel cleared earlier in the scan cannot
+   * make a later, smaller pixel look like a maximum. */
+  const pcl::PointCloud<PointT> response = output;
+  std::vector<char> is_maximum(output.size(), 0);
   for (int i = 1; i < height - 1; i++) {
     for (int j = 1; j < width - 1; j++) {
-      if (output(j, i).intensity > output(j - 1, i - 1).intensity &&
-          output(j, i).intensity > output(j, i - 1).intensity &&
-          output(j, i).intensity > output(j + 1, i - 1).intensity &&
-          output(j, i).intensity > output(j - 1, i).intensity &&
-          output(j, i).intensity > output(j + 1, i).intensity &&
-          output(j, i).intensity > output(j - 1, i + 1).intensity &&
-          output(j, i).intensity > output(j, i + 1).intensity &&
-          output(j, i).intensity > output(j + 1, i + 1).intensity)
-        ;
+      if (response(j, i).intensity > response(j - 1, i - 1).intensity &&
+          response(j, i).intensity > response(j, i - 1).intensity &&
+          response(j, i).intensity > response(j + 1, i - 1).intensity &&
+          response(j, i).intensity > response(j - 1, i).intensity &&
+          response(j, i).intensity > response(j + 1, i).intensity &&
+          response(j, i).intensity > response(j - 1, i + 1).intensity &&
+          response(j, i).intensity > response(j, i + 1).intensity &&
+          response(j, i).intensity > response(j + 1, i + 1).intensity)
+        is_maximum[static_cast<std::size_t>(i * width + j)] = 1;
       else
         output(j, i).intensity = 0;
     }
   }
 
-  /*threshold the surviving maxima*/
+  /*threshold the surviving maxima; suppressed pixels stay 0 even for a
+   * negative threshold*/
   if (thresh != 0) {
-    for (auto& point : output) {
-      if (point.intensity < thresh)
-        point.intensity = 0;
+    for (std::size_t i = 0; i < output.size(); ++i) {
+      if (!is_maximum[i] || output[i].intensity < thresh)
+        output[i].intensity = 0;
       else
-        point.intensity = 255;
+        output[i].intensity = 255;
     }
   }
 }
@@ -261,8 +267,7 @@ Keypoint<PointT>::hessianBlob(pcl::PointCloud<PointT>& output,
             scale_max = cornerness[k](j, i).intensity;
             /*output indicates the scale at which the blob is found at the current
              * location in the image*/
-            output(j, i).intensity =
-                start_scale * std::pow(scaling_factor, k);
+            output(j, i).intensity = start_scale * std::pow(scaling_factor, k);
           }
         }
       }
