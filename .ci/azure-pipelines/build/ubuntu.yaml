@@ -1,4 +1,17 @@
 steps:
+  - script: |
+      df -h
+      sudo rm -rf \
+        /usr/local/lib/android \
+        /opt/hostedtoolcache/CodeQL \
+        /usr/share/dotnet \
+        /opt/ghc \
+        /usr/local/.ghcup \
+        /usr/share/swift \
+        /usr/local/share/boost
+      df -h
+    target: host
+    displayName: "Free host disk space"
   - script: (nohup Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp -nolisten unix &)
     displayName: "Start Xvfb for DISPLAY=$(DISPLAY)"
   - checkout: self
