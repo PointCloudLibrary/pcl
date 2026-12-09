@@ -16,7 +16,10 @@ endif()
 # and a deployed app exits 0xC0000135 (STATUS_DLL_NOT_FOUND). The consumer
 # project is configured against this build tree's PCLConfig.cmake and fails
 # at configure time if either target is missing from the link interface.
-# Only meaningful when both optional deps are enabled in this build.
+# Only meaningful when both optional deps are enabled and were actually
+# found in this build: WITH_QHULL/WITH_FLANN stay ON when the libraries are
+# absent, in which case e.g. kdtree is disabled and the consumer's
+# pcl_kdtree/FLANN::FLANN requirements cannot be met.
 #
 # Two build-tree quirks are worked around here (both pre-existing and
 # unrelated to #6522):
@@ -27,7 +30,7 @@ endif()
 #    its own (it only looks under the build include dir), so the component
 #    include dirs are pre-seeded from the source tree. find_path() honours
 #    a pre-set cache variable and skips its search.
-if(WITH_QHULL AND WITH_FLANN)
+if(WITH_QHULL AND WITH_FLANN AND QHULL_FOUND AND FLANN_FOUND)
   # Forward the parent's Eigen3 location to the consumer configure: the
   # consumer's PCLConfig.cmake calls find_package(Eigen3 REQUIRED NO_MODULE),
   # which fails when Eigen3 lives outside the default search paths. The same
