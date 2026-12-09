@@ -77,12 +77,12 @@ stages:
           vmImage: '$(VMIMAGE)'
         strategy:
           matrix:
-            Sonoma 14:
-              VMIMAGE: 'macOS-14'
-              OSX_VERSION: '14'
             Sequoia 15:
               VMIMAGE: 'macOS-15'
               OSX_VERSION: '15'
+            Tahoe 26:
+              VMIMAGE: 'macOS-26'
+              OSX_VERSION: '26'
         timeoutInMinutes: 0
         variables:
           BUILD_DIR: '$(Agent.WorkFolder)/build'
