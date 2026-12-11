@@ -220,6 +220,19 @@ pcl::people::PersonClassifier<PointT>::evaluate (float height_person,
   return (-1000);
   }
 
+  // The image array and the descriptor array below are sized from the SVM, while HOG
+  // addresses them with its own parameters, so a window or a weight vector that does
+  // not match those parameters is rejected here instead of running over either array.
+  pcl::people::HOG hog;
+  if (window_height_ < 1 || window_width_ < 1 ||
+      static_cast<std::size_t> (window_height_) * window_width_ * 3 != hog.getInputSize () ||
+      SVM_weights_.size () != hog.getDescriptorSize ())
+  {
+  PCL_ERROR ("[pcl::people::PersonClassifier::evaluate] SVM window %dx%d with %zu weights does not match the HOG descriptor (%zu image values, %zu weights)!\n",
+             window_width_, window_height_, SVM_weights_.size (), hog.getInputSize (), hog.getDescriptorSize ());
+  return (-1000);
+  }
+
   int height = std::floor((height_person * window_height_) / (0.75 * window_height_) + 0.5);  // std::floor(i+0.5) = round(i)
   int width = std::floor((height_person * window_width_) / (0.75 * window_height_) + 0.5);
   int xmin = std::floor(xc - width / 2 + 0.5);
@@ -250,7 +263,6 @@ pcl::people::PersonClassifier<PointT>::evaluate (float height_person,
     }
 
     // Calculate HOG descriptor:
-    pcl::people::HOG hog;
     float *descriptor = new float[SVM_weights_.size()];
     std::fill_n(descriptor, SVM_weights_.size(), 0.0f);
     hog.compute(sample_float, descriptor);

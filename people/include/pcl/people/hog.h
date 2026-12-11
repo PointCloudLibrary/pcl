@@ -127,6 +127,36 @@ namespace pcl
       void
       compute (float *I, float *descriptor) const;
       
+      /**
+       * \brief Number of elements the image array passed to compute () has to hold.
+       *
+       * \return h * w * n_channels for the current parameters, 0 if they are degenerate.
+       */
+      inline std::size_t
+      getInputSize () const
+      {
+        if (h_ < 1 || w_ < 1 || n_channels_ < 1)
+          return (0);
+        return (static_cast<std::size_t> (h_) * w_ * n_channels_);
+      }
+
+      /**
+       * \brief Number of elements compute () writes to the descriptor array.
+       *
+       * \return the descriptor length for the current parameters, 0 if they are degenerate.
+       */
+      inline std::size_t
+      getDescriptorSize () const
+      {
+        if (bin_size_ < 1 || n_orients_ < 1)
+          return (0);
+        const int n_cols = w_ / bin_size_ - 2;
+        const int n_rows = h_ / bin_size_ - 2;
+        if (n_cols < 1 || n_rows < 1)
+          return (0);
+        return (static_cast<std::size_t> (n_orients_) * 4 * n_cols * n_rows);
+      }
+
         private:
     
       /** 
