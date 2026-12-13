@@ -476,7 +476,8 @@ TEST(PCL, KdTreeNanoflann_Narf36)
 
   // test radiusSearch
   for (std::size_t i = 0; i < feature_cloud->size(); ++i) {
-    const float radius = 3.5 + static_cast<float>(rand()) / RAND_MAX;
+    const float radius =
+        3.5 + static_cast<float>(rand()) / static_cast<float>(RAND_MAX);
     kdtree.radiusSearch((*feature_cloud)[i], radius, indices, dists);
     kdtree_nanoflann.radiusSearch(
         (*feature_cloud)[i], radius, indices_nanoflann, dists_nanoflann);
