@@ -50,7 +50,9 @@
 #include <pcl/io/obj_io.h>
 #include <pcl/io/lzf.h>
 #include <pcl/io/lzf_image_io.h>
+#include <pcl/io/tar.h>
 #include <pcl/PolygonMesh.h>
+#include <algorithm> // for copy_n, fill_n
 #include <cstdint>
 #include <cstring> // for memcpy
 #include <fstream>
@@ -2095,6 +2097,23 @@ TEST (PCL, IFSUnterminatedStrings)
   ASSERT_EQ (mesh.polygons.size (), 1);
 
   remove ("test_ifs_unterminated.ifs");
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+TEST (PCL, TARHeaderUnterminatedFields)
+{
+  // A header read off an archive fills every byte of the block, so a field that
+  // uses all of its characters carries no terminator.
+  pcl::io::TARHeader header;
+  std::fill_n (reinterpret_cast<char*> (&header), sizeof (header), 'A');
+  std::copy_n ("ustar", 5, header.ustar);
+
+  EXPECT_TRUE (header.isUstar ());
+  EXPECT_EQ (header.getFileName ().size (), sizeof (header.file_name));
+  EXPECT_EQ (header.getFileName (), std::string (sizeof (header.file_name), 'A'));
+
+  header.file_name[7] = '\0';
+  EXPECT_EQ (header.getFileName (), "AAAAAAA");
 }
 
 /* ---[ */

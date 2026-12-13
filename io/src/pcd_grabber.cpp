@@ -222,7 +222,7 @@ pcl::PCDGrabberBase::PCDGrabberImpl::readTARHeader ()
   }
 
   // We only support USTAR version 0 files for now
-  if (std::string (tar_header_.ustar).substr (0, 5) != "ustar")
+  if (!tar_header_.isUstar ())
   {
     closeTARFile ();
     return (false);
