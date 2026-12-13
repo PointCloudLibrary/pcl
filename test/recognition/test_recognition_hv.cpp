@@ -10,6 +10,7 @@
 #include <pcl/test/gtest.h>
 #include <pcl/point_types.h>
 #include <pcl/recognition/hv/hv_go.h>
+#include <pcl/recognition/hv/occlusion_reasoning.h>
 
 #include <vector>
 
@@ -43,6 +44,27 @@ TEST (GlobalHypothesesVerification, KeepsModelWithFiniteNormals)
   ASSERT_EQ (mask.size (), 2u);
   EXPECT_FALSE (mask[0]);
   EXPECT_TRUE (mask[1]);
+}
+
+TEST (ZBuffering, FiltersAtLastPixel)
+{
+  // With focal length 1 and principal point (2, 2), (2, 2, 1) projects
+  // to the last pixel (4, 4), well beyond the first quarter of the buffer.
+  auto scene = pcl::make_shared<Cloud> ();
+  scene->emplace_back (2.0f, 2.0f, 1.0f);
+  Cloud::ConstPtr input = scene;
+  pcl::occlusion_reasoning::ZBuffering<pcl::PointXYZ, pcl::PointXYZ> buffer (5, 5, 1.0f);
+  buffer.computeDepthMap (input);
+
+  auto model = pcl::make_shared<Cloud> ();
+  model->emplace_back (2.0f, 2.0f, 1.0f); // visible
+  model->emplace_back (4.0f, 4.0f, 2.0f); // behind the same pixel
+  model->emplace_back (1.0f, 2.0f, 1.0f); // unobserved pixel
+  Cloud::ConstPtr candidate = model;
+  pcl::Indices visible;
+  buffer.filter (candidate, visible);
+  ASSERT_EQ (visible.size (), 1u);
+  EXPECT_EQ (visible.front (), 0);
 }
 
 int
