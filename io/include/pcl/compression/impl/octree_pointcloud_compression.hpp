@@ -180,6 +180,11 @@ namespace pcl
       // synchronize to frame header
       syncToHeader(compressed_tree_data_in_arg);
 
+      // stream exhausted before a complete frame header: nothing was
+      // decoded and the output cloud is left untouched
+      if (!compressed_tree_data_in_arg.good ())
+        return;
+
       // initialize octree
       this->switchBuffers ();
       this->setOutputCloud (cloud_arg);
@@ -200,8 +205,18 @@ namespace pcl
       // read header from input stream
       this->readFrameHeader (compressed_tree_data_in_arg);
 
+      // truncated frame header: nothing was decoded and the output cloud
+      // is left untouched
+      if (!compressed_tree_data_in_arg.good ())
+        return;
+
       // decode data vectors from stream
       this->entropyDecoding (compressed_tree_data_in_arg);
+
+      // stream exhausted before the entropy-coded frame body: nothing was
+      // decoded and the output cloud is left untouched
+      if (!compressed_tree_data_in_arg.good ())
+        return;
 
       // initialize color and point encoding
       color_coder_.initializeDecoding ();
@@ -319,6 +334,9 @@ namespace pcl
 
       // decode binary octree structure
       compressed_tree_data_in_arg.read (reinterpret_cast<char*> (&binary_tree_data_vector_size), sizeof (binary_tree_data_vector_size));
+      if (!compressed_tree_data_in_arg.good ())
+        // stream exhausted before the octree data size: stop decoding
+        return;
       binary_tree_data_vector_.resize (static_cast<std::size_t> (binary_tree_data_vector_size));
       compressed_point_data_len_ += entropy_coder_.decodeStreamToCharVector (compressed_tree_data_in_arg,
                                                                          binary_tree_data_vector_);
@@ -328,6 +346,9 @@ namespace pcl
         // decode averaged voxel color information
         std::vector<char>& point_avg_color_data_vector = color_coder_.getAverageDataVector ();
         compressed_tree_data_in_arg.read (reinterpret_cast<char*> (&point_avg_color_data_vector_size), sizeof (point_avg_color_data_vector_size));
+        if (!compressed_tree_data_in_arg.good ())
+          // stream exhausted before the color data size: stop decoding
+          return;
         point_avg_color_data_vector.resize (static_cast<std::size_t> (point_avg_color_data_vector_size));
         compressed_color_data_len_ += entropy_coder_.decodeStreamToCharVector (compressed_tree_data_in_arg,
                                                                            point_avg_color_data_vector);
@@ -341,6 +362,9 @@ namespace pcl
 
         // decode amount of points per voxel
         compressed_tree_data_in_arg.read (reinterpret_cast<char*> (&point_count_data_vector_size), sizeof (point_count_data_vector_size));
+        if (!compressed_tree_data_in_arg.good ())
+          // stream exhausted before the point count data size: stop decoding
+          return;
         point_count_data_vector_.resize (static_cast<std::size_t> (point_count_data_vector_size));
         compressed_point_data_len_ += entropy_coder_.decodeStreamToIntVector (compressed_tree_data_in_arg, point_count_data_vector_);
         point_count_data_vector_iterator_ = point_count_data_vector_.begin ();
@@ -348,6 +372,9 @@ namespace pcl
         // decode differential point information
         std::vector<char>& pointDiffDataVector = point_coder_.getDifferentialDataVector ();
         compressed_tree_data_in_arg.read (reinterpret_cast<char*> (&point_diff_data_vector_size), sizeof (point_diff_data_vector_size));
+        if (!compressed_tree_data_in_arg.good ())
+          // stream exhausted before the differential point data size: stop decoding
+          return;
         pointDiffDataVector.resize (static_cast<std::size_t> (point_diff_data_vector_size));
         compressed_point_data_len_ += entropy_coder_.decodeStreamToCharVector (compressed_tree_data_in_arg,
                                                                            pointDiffDataVector);
@@ -357,6 +384,9 @@ namespace pcl
           // decode differential color information
           std::vector<char>& pointDiffColorDataVector = color_coder_.getDifferentialDataVector ();
           compressed_tree_data_in_arg.read (reinterpret_cast<char*> (&point_diff_color_data_vector_size), sizeof (point_diff_color_data_vector_size));
+          if (!compressed_tree_data_in_arg.good ())
+            // stream exhausted before the differential color data size: stop decoding
+            return;
           pointDiffColorDataVector.resize (static_cast<std::size_t> (point_diff_color_data_vector_size));
           compressed_color_data_len_ += entropy_coder_.decodeStreamToCharVector (compressed_tree_data_in_arg,
                                                                              pointDiffColorDataVector);
@@ -421,6 +451,9 @@ namespace pcl
       {
         char readChar;
         compressed_tree_data_in_arg.read (static_cast<char*> (&readChar), sizeof (readChar));
+        if (!compressed_tree_data_in_arg.good ())
+          // stream exhausted before finding the frame header identifier
+          return;
         if (readChar != frame_header_identifier_[header_id_pos++])
           header_id_pos = (frame_header_identifier_[0]==readChar)?1:0;
       }
@@ -433,17 +466,23 @@ namespace pcl
       // read header
       compressed_tree_data_in_arg.read (reinterpret_cast<char*> (&frame_ID_), sizeof (frame_ID_));
       compressed_tree_data_in_arg.read (reinterpret_cast<char*>(&i_frame_), sizeof (i_frame_));
+      if (!compressed_tree_data_in_arg.good ())
+        // stream exhausted before a complete frame header
+        return;
       if (i_frame_)
       {
         double min_x, min_y, min_z, max_x, max_y, max_z;
         double octree_resolution;
         unsigned char color_bit_depth;
         double point_resolution;
+        bool do_voxel_grid_enDecoding;
+        bool data_with_color;
+        std::uint64_t point_count;
 
         // read coder configuration
-        compressed_tree_data_in_arg.read (reinterpret_cast<char*> (&do_voxel_grid_enDecoding_), sizeof (do_voxel_grid_enDecoding_));
-        compressed_tree_data_in_arg.read (reinterpret_cast<char*> (&data_with_color_), sizeof (data_with_color_));
-        compressed_tree_data_in_arg.read (reinterpret_cast<char*> (&point_count_), sizeof (point_count_));
+        compressed_tree_data_in_arg.read (reinterpret_cast<char*> (&do_voxel_grid_enDecoding), sizeof (do_voxel_grid_enDecoding));
+        compressed_tree_data_in_arg.read (reinterpret_cast<char*> (&data_with_color), sizeof (data_with_color));
+        compressed_tree_data_in_arg.read (reinterpret_cast<char*> (&point_count), sizeof (point_count));
         compressed_tree_data_in_arg.read (reinterpret_cast<char*> (&octree_resolution), sizeof (octree_resolution));
         compressed_tree_data_in_arg.read (reinterpret_cast<char*> (&color_bit_depth), sizeof (color_bit_depth));
         compressed_tree_data_in_arg.read (reinterpret_cast<char*> (&point_resolution), sizeof (point_resolution));
@@ -456,6 +495,11 @@ namespace pcl
         compressed_tree_data_in_arg.read (reinterpret_cast<char*> (&max_y), sizeof (max_y));
         compressed_tree_data_in_arg.read (reinterpret_cast<char*> (&max_z), sizeof (max_z));
 
+        // a truncated header must not reach the octree configuration below:
+        // the values just read would be partly garbage
+        if (!compressed_tree_data_in_arg.good ())
+          return;
+
         // reset octree and assign new bounding box & resolution
         this->deleteTree ();
         this->setResolution (octree_resolution);
@@ -464,6 +508,11 @@ namespace pcl
         // configure color & point coding
         color_coder_.setBitDepth (color_bit_depth);
         point_coder_.setPrecision (static_cast<float> (point_resolution));
+
+        // the header is complete and valid: commit the coder configuration
+        do_voxel_grid_enDecoding_ = do_voxel_grid_enDecoding;
+        data_with_color_ = data_with_color;
+        point_count_ = point_count;
       }
     }
 
