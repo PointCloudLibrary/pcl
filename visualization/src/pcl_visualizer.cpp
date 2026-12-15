@@ -3395,25 +3395,29 @@ pcl::visualization::PCLVisualizer::addTextureMesh (const pcl::TextureMesh &mesh,
   if (static_cast<std::size_t>(texture_units) < mesh.tex_materials.size ())
     PCL_WARN ("[PCLVisualizer::addTextureMesh] GPU texture units %d < mesh textures %d!\n",
               texture_units, mesh.tex_materials.size ());
-  // Load textures
-  std::size_t last_tex_id = std::min (static_cast<int> (mesh.tex_materials.size ()), texture_units);
-  std::size_t tex_id = 0;
-  while (tex_id < last_tex_id)
+  // Load textures.  Material attempts are tracked separately from
+  // successfully loaded textures: a failed load must not consume a
+  // texture unit nor prevent later materials from being attempted.
+  std::size_t tex_id = 0;        // material currently being attempted
+  std::size_t loaded_tex_id = 0; // textures loaded so far == next free texture unit
+  while (tex_id < mesh.tex_materials.size () &&
+         loaded_tex_id < static_cast<std::size_t> (texture_units))
   {
 #if (VTK_MAJOR_VERSION == 8 && VTK_MINOR_VERSION >= 2) || VTK_MAJOR_VERSION > 8
     const char *tu = mesh.tex_materials[tex_id].tex_name.c_str();
 #else
-    int tu = vtkProperty::VTK_TEXTURE_UNIT_0 + tex_id;
+    int tu = vtkProperty::VTK_TEXTURE_UNIT_0 + loaded_tex_id;
 #endif
     vtkSmartPointer<vtkTexture> texture = vtkSmartPointer<vtkTexture>::New ();
     if (textureFromTexMaterial (mesh.tex_materials[tex_id], texture))
     {
       PCL_WARN ("[PCLVisualizer::addTextureMesh] Failed to load texture %s, skipping!\n",
                 mesh.tex_materials[tex_id].tex_name.c_str ());
+      ++tex_id;
       continue;
     }
     // the first texture is in REPLACE mode others are in ADD mode
-    if (tex_id == 0)
+    if (loaded_tex_id == 0)
       texture->SetBlendingMode(vtkTexture::VTK_TEXTURE_BLENDING_MODE_REPLACE);
     else
       texture->SetBlendingMode(vtkTexture::VTK_TEXTURE_BLENDING_MODE_ADD);
@@ -3437,6 +3441,7 @@ pcl::visualization::PCLVisualizer::addTextureMesh (const pcl::TextureMesh &mesh,
     polydata->GetPointData ()->AddArray (coordinates);
     actor->GetProperty ()->SetTexture (tu, texture);
     ++tex_id;
+    ++loaded_tex_id;
   }
 
   // set mapper
