@@ -110,7 +110,7 @@ static const char *parse_number(cJSON *item,const char *num)
 	if (*num=='-') sign=-1,num++;	/* Has sign? */
 	if (*num=='0') num++;			/* is zero */
 	if (*num>='1' && *num<='9')	do	n=(n*10.0)+(*num++ -'0');	while (*num>='0' && *num<='9');	/* Number? */
-	if (*num=='.') {num++;		do	n=(n*10.0)+(*num++ -'0'),scale--; while (*num>='0' && *num<='9');}	/* Fractional part? */
+	if (*num=='.' && num[1]>='0' && num[1]<='9') {num++;		do	n=(n*10.0)+(*num++ -'0'),scale--; while (*num>='0' && *num<='9');}	/* Fractional part? */
 	if (*num=='e' || *num=='E')		/* Exponent? */
 	{	num++;if (*num=='+') num++;	else if (*num=='-') signsubscale=-1,num++;		/* With sign? */
 		while (*num>='0' && *num<='9') subscale=(subscale*10)+(*num++ - '0');	/* Number? */
@@ -147,6 +147,22 @@ static char *print_number(cJSON *item)
 	return str;
 }
 
+/* Read the 4 hex digits of a \u escape. Returns -1 unless 4 hex digits really follow,
+   so a NUL inside the escape stops the scan instead of being skipped over. */
+static int parse_hex4(const char *str)
+{
+	int h=0;
+	for (int i=0;i<4;i++)
+	{
+		const char c=str[i];
+		if (c>='0' && c<='9') h=(h<<4)+(c-'0');
+		else if (c>='A' && c<='F') h=(h<<4)+10+(c-'A');
+		else if (c>='a' && c<='f') h=(h<<4)+10+(c-'a');
+		else return -1;
+	}
+	return h;
+}
+
 /* Parse the input text into an unescaped cstring, and populate item. */
 static const unsigned char firstByteMark[7] = { 0x00, 0x00, 0xC0, 0xE0, 0xF0, 0xF8, 0xFC };
 static const char *parse_string(cJSON *item,const char *str)
@@ -154,7 +170,13 @@ static const char *parse_string(cJSON *item,const char *str)
 	const char *ptr=str+1; char *ptr2; char *out; int len=0; unsigned uc;
 	if (*str!='\"') {ep=str;return nullptr;}	/* not a string! */
 	
-	while (*ptr!='\"' && *ptr && ++len) if (*ptr++ == '\\') ptr++;	/* Skip escaped quotes. */
+	while (*ptr!='\"' && *ptr && ++len)
+		if (*ptr++ == '\\')	/* Skip escaped quotes. */
+		{
+			if (!*ptr) {ep=str;return nullptr;}	/* escape cut short by the end of the input */
+			ptr++;
+		}
+	if (*ptr!='\"') {ep=str;return nullptr;}	/* unterminated string */
 	
 	out=static_cast<char*> (cJSON_malloc(len+1));	/* This is how long we need for the string, roughly. */
 	if (!out) return nullptr;
@@ -174,7 +196,10 @@ static const char *parse_string(cJSON *item,const char *str)
 				case 'r': *ptr2++='\r';	break;
 				case 't': *ptr2++='\t';	break;
 				case 'u':	 /* transcode utf16 to utf8. DOES NOT SUPPORT SURROGATE PAIRS CORRECTLY. */
-					sscanf(ptr+1,"%4x",&uc);	/* get the unicode char. */
+				{
+					const int hex=parse_hex4(ptr+1);	/* get the unicode char. */
+					if (hex<0) {cJSON_free(out);ep=str;return nullptr;}
+					uc=static_cast<unsigned> (hex);
 					len=3;if (uc<0x80) len=1;else if (uc<0x800) len=2;ptr2+=len;
 					
 					switch (len) {
@@ -188,6 +213,7 @@ static const char *parse_string(cJSON *item,const char *str)
 					}
 					ptr2+=len;ptr+=4;
 					break;
+				}
 				default:  *ptr2++=*ptr; break;
 			}
 			ptr++;
