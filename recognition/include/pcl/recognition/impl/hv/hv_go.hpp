@@ -541,7 +541,7 @@ bool pcl::GlobalHypothesesVerification<ModelT, SceneT>::addModel(typename pcl::P
   int j = 0;
   for (std::size_t i = 0; i < recog_model->normals_->size (); ++i)
   {
-    if (isNormalFinite((*recog_model->normals_)[i]))
+    if (!isNormalFinite((*recog_model->normals_)[i]))
       continue;
 
     (*recog_model->normals_)[j] = (*recog_model->normals_)[i];

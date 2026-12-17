@@ -143,7 +143,7 @@ pcl::occlusion_reasoning::ZBuffering<ModelT, SceneT>::computeDepthMap (typename 
   }
 
   depth_ = new float[cx_ * cy_];
-  std::fill_n(depth_, cx * cy, std::numeric_limits<float>::quiet_NaN());
+  std::fill_n(depth_, cx_ * cy_, std::numeric_limits<float>::quiet_NaN());
 
   for (const auto& point: *scene)
   {
