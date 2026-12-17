@@ -1071,7 +1071,8 @@ pcl::PLYWriter::writeContentWithCameraASCII (int nr_points,
     fs << '\n';
   }
   // Append sensor information
-  fs.precision(std::max<std::streamsize>(fs.precision(),
+  const auto original_precision = fs.precision();
+  fs.precision(std::max<std::streamsize>(original_precision,
                                          std::numeric_limits<float>::max_digits10));
   if (origin[3] != 0)
     fs << origin[0]/origin[3] << " " << origin[1]/origin[3] << " " << origin[2]/origin[3] << " ";
@@ -1094,6 +1095,7 @@ pcl::PLYWriter::writeContentWithCameraASCII (int nr_points,
   fs << 0 << " " << 0;
   fs << std::endl;
   fs.flush ();
+  fs.precision(original_precision);
 }
 
 void
