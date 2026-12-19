@@ -63,7 +63,7 @@ LineRGBD<PointXYZT, PointRGBT>::readLTMHeader (int fd, pcl::io::TARHeader &heade
     return (false);
 
   // We only support USTAR version 0 files for now
-  if (std::string (header.ustar).substr (0, 5) != "ustar")
+  if (!header.isUstar ())
     return (false);
 
   if (header.getFileSize () == 0)
@@ -83,7 +83,7 @@ LineRGBD<PointXYZT, PointRGBT>::loadTemplates (const std::string &file_name, con
 
   int ltm_offset = 0;
 
-  pcl::io::TARHeader ltm_header;
+  pcl::io::TARHeader ltm_header{};
   PCDReader pcd_reader;
 
   std::string pcd_ext (".pcd");
@@ -95,7 +95,7 @@ LineRGBD<PointXYZT, PointRGBT>::loadTemplates (const std::string &file_name, con
     ltm_offset += 512;
 
     // Search for extension
-    std::string chunk_name (ltm_header.file_name);
+    std::string chunk_name (ltm_header.getFileName ());
 
     std::transform (chunk_name.begin (), chunk_name.end (), chunk_name.begin (), ::tolower);
     std::string::size_type it;

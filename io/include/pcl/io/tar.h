@@ -39,6 +39,10 @@
 
 #include <pcl/point_cloud.h>
 
+#include <algorithm> // for find
+#include <cstring> // for strncmp
+#include <string>
+
 namespace pcl
 {
   namespace io
@@ -78,6 +82,27 @@ namespace pcl
           str++;
         }
         return (output);
+      }
+
+      /** \brief Check whether the header carries the USTAR magic.
+        * \note The field holds no terminator when all six of its characters
+        * are used, so only the characters it holds are compared.
+        */
+      bool
+      isUstar () const
+      {
+        return (std::strncmp (ustar, "ustar", 5) == 0);
+      }
+
+      /** \brief Get the name of the file the header describes.
+        * \note The field holds no terminator when all hundred of its
+        * characters are used, so the name ends at the end of the field.
+        */
+      std::string
+      getFileName () const
+      {
+        return (std::string (file_name,
+                             std::find (file_name, file_name + sizeof (file_name), '\0')));
       }
     };
 
