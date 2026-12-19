@@ -51,6 +51,9 @@ template <typename PointT>
 static void
 registerBenchmarks(const std::string& point_type, const std::string& file)
 {
+  // Keep c_str(): Google Benchmark 1.5 and 1.6 (Ubuntu 20.04 and 22.04) only accept a
+  // const char* name.
+  // NOLINTBEGIN(readability-redundant-string-cstr)
   benchmark::RegisterBenchmark(
       ("BM_WriteBinary<" + point_type + ">").c_str(), &BM_WriteBinary<PointT>, file)
       ->Arg(100000)
@@ -62,6 +65,7 @@ registerBenchmarks(const std::string& point_type, const std::string& file)
       ->Arg(100000)
       ->Arg(1000000)
       ->Unit(benchmark::kMillisecond);
+  // NOLINTEND(readability-redundant-string-cstr)
 }
 
 int
