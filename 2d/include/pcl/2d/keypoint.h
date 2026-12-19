@@ -42,38 +42,90 @@
 #pragma once
 
 #include <pcl/2d/edge.h>
+#include <pcl/2d/kernel.h>
+#include <pcl/point_cloud.h>
 
 namespace pcl {
 
-template <typename ImageType>
+/** \brief Harris corner and Hessian blob detection on 2D images.
+ *
+ * An image is a `pcl::PointCloud<PointT>` organized as a 2D grid
+ * (`width` x `height`), holding the pixel values in the `intensity`
+ * channel -- the same representation `pcl::Convolution`, `pcl::Edge`
+ * and `pcl::kernel` operate on. `PointT` must therefore expose an
+ * `intensity` field (e.g. `pcl::PointXYZI`).
+ */
+template <typename PointT>
 class Keypoint {
 private:
-  Edge<ImageType, ImageType> edge_detection;
-  Convolution<ImageType> conv_2d;
+  Edge<PointT, PointT> edge_detection;
+  Convolution<PointT> conv_2d;
+  kernel<PointT> kernel_;
+
+  /** \brief Smooth `input` with a normalized Gaussian kernel and store the
+   * result in `output`.
+   */
+  void
+  gaussianSmooth(pcl::PointCloud<PointT>& output,
+                 const pcl::PointCloud<PointT>& input,
+                 int kernel_size,
+                 float sigma);
 
 public:
   Keypoint() = default;
 
+  /** \brief Harris corner detection.
+   * \param[out] output corner response image; pixels below `thresh` are set
+   * to 0, the remaining local maxima to 255. Pass `thresh == 0` to keep the
+   * raw (unthresholded) response.
+   * \param[in] input input image
+   * \param[in] sigma_d differentiation (smoothing) scale
+   * \param[in] sigma_i integration scale
+   * \param[in] alpha Harris sensitivity factor, typically 0.04 - 0.06
+   * \param[in] thresh response threshold
+   */
   void
-  harrisCorner(ImageType& output,
-               ImageType& input,
-               const float sigma_d,
-               const float sigma_i,
-               const float alpha,
-               const float thresh);
+  harrisCorner(pcl::PointCloud<PointT>& output,
+               const pcl::PointCloud<PointT>& input,
+               float sigma_d,
+               float sigma_i,
+               float alpha,
+               float thresh);
 
+  /** \brief Hessian blob detection at a single scale.
+   * \param[out] output blob response image
+   * \param[in] input input image
+   * \param[in] sigma scale of the detector
+   * \param[in] scaled if true, scale the response to [0, 1]
+   */
   void
-  hessianBlob(ImageType& output, ImageType& input, const float sigma, bool SCALE);
+  hessianBlob(pcl::PointCloud<PointT>& output,
+              const pcl::PointCloud<PointT>& input,
+              float sigma,
+              bool scaled);
 
+  /** \brief Hessian blob detection over multiple scales.
+   * \param[out] output scale image: each pixel holds the scale at which a
+   * blob was found at that location, or 0 if none was found
+   * \param[in] input input image
+   * \param[in] start_scale first scale to evaluate
+   * \param[in] scaling_factor factor between consecutive scales
+   * \param[in] num_scales number of scales to evaluate
+   */
   void
-  hessianBlob(ImageType& output,
-              ImageType& input,
-              const float start_scale,
-              const float scaling_factor,
-              const int num_scales);
+  hessianBlob(pcl::PointCloud<PointT>& output,
+              const pcl::PointCloud<PointT>& input,
+              float start_scale,
+              float scaling_factor,
+              int num_scales);
 
+  /** \brief Element-wise multiplication of two images.
+   * \param[out] output `input1 * input2`, pixel by pixel
+   */
   void
-  imageElementMultiply(ImageType& output, ImageType& input1, ImageType& input2);
+  imageElementMultiply(pcl::PointCloud<PointT>& output,
+                       const pcl::PointCloud<PointT>& input1,
+                       const pcl::PointCloud<PointT>& input2);
 };
 
 } // namespace pcl
