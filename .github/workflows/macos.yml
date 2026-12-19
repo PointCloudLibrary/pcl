@@ -1,0 +1,83 @@
+name: macOS
+
+on:
+  push:
+    paths-ignore:
+      - 'doc/**'
+      - 'README.md'
+      - 'CHANGES.md'
+      - 'CONTRIBUTING.md'
+  pull_request:
+    paths-ignore:
+      - 'doc/**'
+      - 'README.md'
+      - 'CHANGES.md'
+      - 'CONTRIBUTING.md'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: macOS ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Sequoia 15
+            os: macos-15
+            osx_version: '15'
+          - name: Tahoe 26
+            os: macos-26
+            osx_version: '26'
+    env:
+      BUILD_DIR: ${{ runner.temp }}/build
+      CMAKE_CXX_FLAGS: '-Wall -Wextra -Wabi -Werror -Wno-error=deprecated-declarations'
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 10
+
+      - name: Install Dependencies
+        run: |
+          brew install cmake
+          brew install pkg-config boost eigen flann nanoflann glew libusb qhull vtk freeglut qt libpcap libomp suite-sparse zlib google-benchmark cjson googletest
+
+      - name: CMake Configuration
+        run: |
+          cmake -S "${{ github.workspace }}" -B "$BUILD_DIR" \
+            -DCMAKE_BUILD_TYPE="MinSizeRel" \
+            -DCMAKE_OSX_SYSROOT="/Library/Developer/CommandLineTools/SDKs/MacOSX${{ matrix.osx_version }}.sdk" \
+            -DCMAKE_CXX_FLAGS="$CMAKE_CXX_FLAGS" \
+            -DPCL_ONLY_CORE_POINT_TYPES=ON \
+            -DBUILD_surface_on_nurbs=ON -DUSE_UMFPACK=ON \
+            -DBUILD_simulation=ON \
+            -DBUILD_global_tests=ON \
+            -DBUILD_benchmarks=ON \
+            -DBUILD_examples=ON \
+            -DBUILD_tools=ON \
+            -DBUILD_apps=ON \
+            -DBUILD_apps_3d_rec_framework=ON \
+            -DBUILD_apps_cloud_composer=ON \
+            -DBUILD_apps_in_hand_scanner=ON \
+            -DBUILD_apps_modeler=ON \
+            -DBUILD_apps_point_cloud_editor=ON \
+            -DBoost_USE_DEBUG_RUNTIME=OFF
+
+      - name: Build Library
+        run: cmake --build "$BUILD_DIR" -- -j"$(sysctl -n hw.ncpu)"
+
+      - name: Run Unit Tests
+        run: cmake --build "$BUILD_DIR" --target tests
+
+      - name: Upload Test Results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ctest-results-${{ matrix.os }}
+          path: ${{ runner.temp }}/build/**/Test*.xml
+          if-no-files-found: ignore
