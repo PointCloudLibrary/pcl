@@ -38,6 +38,7 @@
 
 # Skip if QHULL::QHULL is already defined
 if(TARGET QHULL::QHULL)
+  set(QHULL_FOUND ON)
   return()
 endif()
 
