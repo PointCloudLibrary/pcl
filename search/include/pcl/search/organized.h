@@ -254,10 +254,16 @@ namespace pcl
             float dist_z = point.z - query.z;
             float squared_distance = dist_x * dist_x + dist_y * dist_y + dist_z * dist_z;
             const auto queue_size = queue.size ();
-            const auto insert_into_queue = [&]{ queue.emplace (
-                                                std::upper_bound (queue.begin(), queue.end(), squared_distance,
-                                                [](float dist, const Entry& ent){ return dist<ent.distance; }),
-                                                               index, squared_distance); };
+            // Insert after the last entry whose distance is not larger (the position
+            // std::upper_bound gives), moving the larger entries one place back
+            const auto insert_into_queue = [&]{
+              queue.emplace_back ();
+              auto it = queue.end () - 1;
+              for (; it != queue.begin () && squared_distance < (it - 1)->distance; --it)
+                *it = *(it - 1);
+              it->index = index;
+              it->distance = squared_distance;
+            };
             if (queue_size < k)
             {
               insert_into_queue ();
