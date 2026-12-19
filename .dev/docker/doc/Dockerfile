@@ -1,4 +1,6 @@
-FROM ubuntu:26.04
+ARG UBUNTU_VERSION=26.04
+
+FROM "ubuntu:${UBUNTU_VERSION}"
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV PATH="/opt/venv/bin:${PATH}"
