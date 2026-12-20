@@ -1,0 +1,464 @@
+name: CI
+
+on:
+  push:
+    paths-ignore:
+      - 'doc/**'
+      - 'README.md'
+      - 'CHANGES.md'
+      - 'CONTRIBUTING.md'
+  pull_request:
+    paths-ignore:
+      - 'doc/**'
+      - 'README.md'
+      - 'CHANGES.md'
+      - 'CONTRIBUTING.md'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  formatting:
+    name: Check code formatting
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 10
+
+      - name: Run clang-format
+        run: python3 ./.dev/format.py .
+
+      - name: Compute and show diff
+        run: |
+          git diff > formatting.patch
+          cat formatting.patch
+
+      - name: Upload formatting patch
+        uses: actions/upload-artifact@v4
+        with:
+          name: formatting
+          path: formatting.patch
+
+      - name: Fail if formatting changes are needed
+        run: "[ ! -s formatting.patch ]"
+
+  ubuntu:
+    name: Ubuntu ${{ matrix.name }}
+    needs: formatting
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: ubuntu-20.04-gcc
+            name: 20.04 GCC
+            container: pointcloudlibrary/env:20.04
+            cc: gcc
+            cxx: g++
+            cxx_flags: '-Wall -Wextra -Wnoexcept-type'
+            build_gpu: 'OFF'
+            cmake_args: '-DWITH_CUDA=OFF -DPCL_WARNINGS_ARE_ERRORS=ON'
+          - id: ubuntu-24.04-gcc
+            name: 24.04 GCC
+            container: pointcloudlibrary/env:24.04
+            cc: gcc
+            cxx: g++
+            cxx_flags: '-Wall -Wextra -Wnoexcept-type'
+            build_gpu: 'ON'
+            cmake_args: ''
+          - id: ubuntu-22.04-clang
+            name: 22.04 Clang
+            container: pointcloudlibrary/env:22.04
+            cc: clang
+            cxx: clang++
+            cxx_flags: '-Wall -Wextra'
+            build_gpu: 'OFF'
+            cmake_args: ''
+    container: ${{ matrix.container }}
+    env:
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cxx }}
+      CMAKE_CXX_FLAGS: ${{ matrix.cxx_flags }}
+      DISPLAY: ':99.0'
+
+    steps:
+      - name: Set build directory
+        run: |
+          echo "BUILD_DIR=$RUNNER_TEMP/build" >> "$GITHUB_ENV"
+          echo "BADGE_DIR=$RUNNER_TEMP/badges" >> "$GITHUB_ENV"
+
+      - name: Start Xvfb
+        run: nohup Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp -nolisten unix >/dev/null 2>&1 &
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 10
+
+      - name: CMake Configuration
+        run: |
+          mkdir -p "$BUILD_DIR" && cd "$BUILD_DIR"
+          cmake "$GITHUB_WORKSPACE" ${{ matrix.cmake_args }} \
+            -DCMAKE_BUILD_TYPE="MinSizeRel" \
+            -DCMAKE_CXX_FLAGS="$CMAKE_CXX_FLAGS" \
+            -DPCL_ONLY_CORE_POINT_TYPES=ON \
+            -DPCL_DISABLE_GPU_TESTS=ON \
+            -DBUILD_simulation=ON \
+            -DBUILD_surface_on_nurbs=ON \
+            -DBUILD_global_tests=ON \
+            -DBUILD_benchmarks=ON \
+            -DBUILD_examples=ON \
+            -DBUILD_tools=ON \
+            -DBUILD_apps=ON \
+            -DBUILD_apps_3d_rec_framework=ON \
+            -DBUILD_apps_cloud_composer=ON \
+            -DBUILD_apps_in_hand_scanner=ON \
+            -DBUILD_apps_modeler=ON \
+            -DBUILD_apps_point_cloud_editor=ON \
+            -DBUILD_CUDA=${{ matrix.build_gpu }} \
+            -DBUILD_GPU=${{ matrix.build_gpu }} \
+            -DBUILD_cuda_io=${{ matrix.build_gpu }} \
+            -DBUILD_gpu_tracking=${{ matrix.build_gpu }} \
+            -DBUILD_gpu_surface=${{ matrix.build_gpu }}
+          # Temporary fix to ensure no tests are skipped
+          cmake "$GITHUB_WORKSPACE"
+
+      - name: Build Library
+        run: cmake --build "$BUILD_DIR" -- -j"$(nproc)"
+
+      - name: Run Unit Tests
+        run: cmake --build "$BUILD_DIR" --target tests
+
+      - name: Upload Test Results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ctest-results-${{ matrix.id }}
+          path: ${{ env.BUILD_DIR }}/**/Test*.xml
+          if-no-files-found: ignore
+
+      - name: Generate Badge JSON
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p "$BADGE_DIR"
+          case "${{ job.status }}" in
+            success)   MESSAGE="passing";   COLOR="brightgreen" ;;
+            failure)   MESSAGE="failing";   COLOR="red" ;;
+            cancelled) MESSAGE="cancelled"; COLOR="lightgrey" ;;
+            *)         MESSAGE="${{ job.status }}"; COLOR="yellow" ;;
+          esac
+          cat > "$BADGE_DIR/${{ matrix.id }}.json" <<EOF
+          {
+            "schemaVersion": 1,
+            "label": "Ubuntu ${{ matrix.name }}",
+            "message": "$MESSAGE",
+            "color": "$COLOR"
+          }
+          EOF
+
+      - name: Upload Badge JSON
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: badge-${{ matrix.id }}
+          path: ${{ env.BADGE_DIR }}/${{ matrix.id }}.json
+
+  ubuntu-indices:
+    name: Ubuntu Indices 22.04 Clang
+    needs: formatting
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    container: pointcloudlibrary/env:22.04
+    env:
+      CC: clang
+      CXX: clang++
+      CMAKE_CXX_FLAGS: '-Wall -Wextra'
+
+    steps:
+      - name: Set build directory
+        run: |
+          echo "BUILD_DIR=$RUNNER_TEMP/build" >> "$GITHUB_ENV"
+          echo "BADGE_DIR=$RUNNER_TEMP/badges" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 10
+
+      - name: CMake Configuration
+        run: |
+          mkdir -p "$BUILD_DIR" && cd "$BUILD_DIR"
+          cmake "$GITHUB_WORKSPACE" \
+            -DCMAKE_BUILD_TYPE="MinSizeRel" \
+            -DCMAKE_CXX_FLAGS="$CMAKE_CXX_FLAGS" \
+            -DPCL_ONLY_CORE_POINT_TYPES=ON \
+            -DPCL_INDEX_SIGNED=OFF \
+            -DPCL_INDEX_SIZE=64 \
+            -DBUILD_global_tests=ON
+          # Temporary fix to ensure no tests are skipped
+          cmake "$GITHUB_WORKSPACE"
+
+      - name: Build Library
+        run: cmake --build "$BUILD_DIR" -- -j"$(nproc)"
+
+      - name: Run Unit Tests
+        run: cmake --build "$BUILD_DIR" --target tests
+
+      - name: Upload Test Results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ctest-results-ubuntu-22.04-clang-indices
+          path: ${{ env.BUILD_DIR }}/**/Test*.xml
+          if-no-files-found: ignore
+
+      - name: Generate Badge JSON
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p "$BADGE_DIR"
+          case "${{ job.status }}" in
+            success)   MESSAGE="passing";   COLOR="brightgreen" ;;
+            failure)   MESSAGE="failing";   COLOR="red" ;;
+            cancelled) MESSAGE="cancelled"; COLOR="lightgrey" ;;
+            *)         MESSAGE="${{ job.status }}"; COLOR="yellow" ;;
+          esac
+          cat > "$BADGE_DIR/ubuntu-22.04-clang-indices.json" <<EOF
+          {
+            "schemaVersion": 1,
+            "label": "Ubuntu Indices",
+            "message": "$MESSAGE",
+            "color": "$COLOR"
+          }
+          EOF
+
+      - name: Upload Badge JSON
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: badge-ubuntu-22.04-clang-indices
+          path: ${{ env.BADGE_DIR }}/ubuntu-22.04-clang-indices.json
+
+  macos:
+    name: macOS ${{ matrix.name }}
+    needs: formatting
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Sequoia 15
+            os: macos-15
+            osx_version: '15'
+          - name: Tahoe 26
+            os: macos-26
+            osx_version: '26'
+    env:
+      CMAKE_CXX_FLAGS: '-Wall -Wextra -Wabi -Werror -Wno-error=deprecated-declarations'
+
+    steps:
+      - name: Set build directory
+        run: echo "BUILD_DIR=$RUNNER_TEMP/build" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 10
+
+      - name: Install Dependencies
+        run: |
+          brew install cmake
+          brew install pkg-config boost eigen flann nanoflann glew libusb qhull vtk freeglut qt libpcap libomp suite-sparse zlib google-benchmark cjson googletest
+
+      - name: CMake Configuration
+        run: |
+          cmake -S "${{ github.workspace }}" -B "$BUILD_DIR" \
+            -DCMAKE_BUILD_TYPE="MinSizeRel" \
+            -DCMAKE_OSX_SYSROOT="/Library/Developer/CommandLineTools/SDKs/MacOSX${{ matrix.osx_version }}.sdk" \
+            -DCMAKE_CXX_FLAGS="$CMAKE_CXX_FLAGS" \
+            -DPCL_ONLY_CORE_POINT_TYPES=ON \
+            -DBUILD_surface_on_nurbs=ON -DUSE_UMFPACK=ON \
+            -DBUILD_simulation=ON \
+            -DBUILD_global_tests=ON \
+            -DBUILD_benchmarks=ON \
+            -DBUILD_examples=ON \
+            -DBUILD_tools=ON \
+            -DBUILD_apps=ON \
+            -DBUILD_apps_3d_rec_framework=ON \
+            -DBUILD_apps_cloud_composer=ON \
+            -DBUILD_apps_in_hand_scanner=ON \
+            -DBUILD_apps_modeler=ON \
+            -DBUILD_apps_point_cloud_editor=ON \
+            -DBoost_USE_DEBUG_RUNTIME=OFF
+
+      - name: Build Library
+        run: cmake --build "$BUILD_DIR" -- -j"$(sysctl -n hw.ncpu)"
+
+      - name: Run Unit Tests
+        run: cmake --build "$BUILD_DIR" --target tests
+
+      - name: Upload Test Results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ctest-results-${{ matrix.os }}
+          path: ${{ runner.temp }}/build/**/Test*.xml
+          if-no-files-found: ignore
+
+      - name: Generate Badge JSON
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/badges"
+          case "${{ job.status }}" in
+            success)   MESSAGE="passing";   COLOR="brightgreen" ;;
+            failure)   MESSAGE="failing";   COLOR="red" ;;
+            cancelled) MESSAGE="cancelled"; COLOR="lightgrey" ;;
+            *)         MESSAGE="${{ job.status }}"; COLOR="yellow" ;;
+          esac
+          cat > "$RUNNER_TEMP/badges/${{ matrix.os }}.json" <<EOF
+          {
+            "schemaVersion": 1,
+            "label": "macOS ${{ matrix.name }}",
+            "message": "$MESSAGE",
+            "color": "$COLOR"
+          }
+          EOF
+
+      - name: Upload Badge JSON
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: badge-${{ matrix.os }}
+          path: ${{ runner.temp }}/badges/${{ matrix.os }}.json
+
+  windows:
+    name: Windows ${{ matrix.platform }}
+    needs: formatting
+    runs-on: windows-2022
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: windows-x86
+            platform: x86
+            container: pointcloudlibrary/env:windows2022-x86
+            generator: '"Visual Studio 16 2019" -A Win32'
+          - id: windows-x64
+            platform: x64
+            container: pointcloudlibrary/env:windows2022-x64
+            generator: '"Visual Studio 17 2022" -A x64'
+    container: ${{ matrix.container }}
+    env:
+      BUILD_DIR: 'c:\build'
+      CONFIGURATION: Release
+      VCPKG_ROOT: 'c:\vcpkg'
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 10
+
+      - name: CMake Configuration
+        shell: cmd
+        run: |
+          if not exist "%BUILD_DIR%" mkdir "%BUILD_DIR%"
+          cd /d "%BUILD_DIR%"
+          cmake "%GITHUB_WORKSPACE%" ^
+            -G${{ matrix.generator }} ^
+            -DVCPKG_TARGET_TRIPLET=${{ matrix.platform }}-windows-rel ^
+            -DCMAKE_BUILD_TYPE="MinSizeRel" ^
+            -DCMAKE_TOOLCHAIN_FILE="%VCPKG_ROOT%\scripts\buildsystems\vcpkg.cmake" ^
+            -DVCPKG_APPLOCAL_DEPS=ON ^
+            -DPCL_BUILD_WITH_BOOST_DYNAMIC_LINKING_WIN32=ON ^
+            -DBUILD_simulation=ON ^
+            -DBUILD_surface_on_nurbs=ON ^
+            -DBUILD_global_tests=ON ^
+            -DBUILD_benchmarks=${{ github.ref == 'refs/heads/master' && 'ON' || 'OFF' }} ^
+            -DBUILD_tools=${{ github.ref == 'refs/heads/master' && 'ON' || 'OFF' }} ^
+            -DPCL_DISABLE_VISUALIZATION_TESTS=ON
+
+      - name: Build Library
+        shell: cmd
+        run: cd /d "%BUILD_DIR%" && cmake --build . --config %CONFIGURATION%
+
+      - name: Run Unit Tests
+        shell: cmd
+        run: cd /d "%BUILD_DIR%" && cmake --build . --target tests --config %CONFIGURATION%
+
+      - name: Upload Test Results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ctest-results-${{ matrix.id }}
+          path: c:\build\**\Test*.xml
+          if-no-files-found: ignore
+
+      - name: Generate Badge JSON
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/badges"
+          case "${{ job.status }}" in
+            success)   MESSAGE="passing";   COLOR="brightgreen" ;;
+            failure)   MESSAGE="failing";   COLOR="red" ;;
+            cancelled) MESSAGE="cancelled"; COLOR="lightgrey" ;;
+            *)         MESSAGE="${{ job.status }}"; COLOR="yellow" ;;
+          esac
+          cat > "$RUNNER_TEMP/badges/${{ matrix.id }}.json" <<EOF
+          {
+            "schemaVersion": 1,
+            "label": "Windows ${{ matrix.platform }}",
+            "message": "$MESSAGE",
+            "color": "$COLOR"
+          }
+          EOF
+
+      - name: Upload Badge JSON
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: badge-${{ matrix.id }}
+          path: ${{ runner.temp }}/badges/${{ matrix.id }}.json
+
+  update-badges:
+    name: Update Badges
+    needs: [ubuntu, ubuntu-indices, macos, windows]
+    if: >-
+      always() &&
+      (needs.ubuntu.result != 'skipped' ||
+       needs.ubuntu-indices.result != 'skipped' ||
+       needs.macos.result != 'skipped' ||
+       needs.windows.result != 'skipped') &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Badge Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: badge-*
+          merge-multiple: true
+          path: badges
+
+      - name: Push to badges branch
+        run: |
+          set -e
+          git clone --depth 1 --branch badges "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" badges-repo \
+            || (mkdir badges-repo && git -C badges-repo init && git -C badges-repo checkout -b badges && git -C badges-repo remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git")
+          cp badges/*.json badges-repo/
+          cd badges-repo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add '*.json'
+          if git diff --cached --quiet; then
+            echo "No badge changes to commit."
+          else
+            git commit -m "Update CI status badges"
+            git push origin badges
+          fi

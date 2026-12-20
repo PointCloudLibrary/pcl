@@ -20,15 +20,14 @@ If you really need access to the old website, please use [the copy made by the i
 
 Continuous integration
 ----------------------
-[ci-latest-build]: https://dev.azure.com/PointCloudLibrary/pcl/_build/latest?definitionId=9&branchName=master
-[ci-ubuntu-20.04]: https://dev.azure.com/PointCloudLibrary/pcl/_apis/build/status/9?branchName=master&stageName=Build%20GCC&jobName=Ubuntu&configuration=Ubuntu%2020.04%20GCC&label=Ubuntu%2020.04%20GCC
-[ci-ubuntu-22.04]: https://dev.azure.com/PointCloudLibrary/pcl/_apis/build/status/9?branchName=master&stageName=Build%20Clang&jobName=Ubuntu&configuration=Ubuntu%2022.04%20Clang&label=Ubuntu%2022.04%20Clang
-[ci-ubuntu-24.04]: https://dev.azure.com/PointCloudLibrary/pcl/_apis/build/status/9?branchName=master&stageName=Build%20GCC&jobName=Ubuntu&configuration=Ubuntu%2024.04%20GCC&label=Ubuntu%2024.04%20GCC
-[ci-windows-x86]: https://dev.azure.com/PointCloudLibrary/pcl/_apis/build/status/9?branchName=master&stageName=Build%20MSVC&jobName=Windows%20Build&configuration=Windows%20Build%20x86&label=Windows%20VS2019%20x86
-[ci-windows-x64]: https://dev.azure.com/PointCloudLibrary/pcl/_apis/build/status/9?branchName=master&stageName=Build%20MSVC&jobName=Windows%20Build&configuration=Windows%20Build%20x64&label=Windows%20VS2022%20x64
+[ci-ubuntu-20.04]: https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/PointCloudLibrary/pcl/badges/ubuntu-20.04-gcc.json
+[ci-ubuntu-22.04]: https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/PointCloudLibrary/pcl/badges/ubuntu-22.04-clang.json
+[ci-ubuntu-24.04]: https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/PointCloudLibrary/pcl/badges/ubuntu-24.04-gcc.json
+[ci-windows-x86]: https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/PointCloudLibrary/pcl/badges/windows-x86.json
+[ci-windows-x64]: https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/PointCloudLibrary/pcl/badges/windows-x64.json
 [ci-macos-15]: https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/PointCloudLibrary/pcl/badges/macos-15.json
 [ci-macos-26]: https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/PointCloudLibrary/pcl/badges/macos-26.json
-[ci-macos-latest]: https://github.com/PointCloudLibrary/pcl/actions/workflows/macos.yml?query=branch%3Amaster
+[ci-latest-build]: https://github.com/PointCloudLibrary/pcl/actions/workflows/ci.yml?query=branch%3Amaster
 [ci-docs]: https://dev.azure.com/PointCloudLibrary/pcl/_apis/build/status/Documentation?branchName=master
 [ci-latest-docs]: https://dev.azure.com/PointCloudLibrary/pcl/_build/latest?definitionId=14&branchName=master
 
@@ -36,7 +35,7 @@ Build Platform           | Status
 ------------------------ | ------------------------------------------------------------------------------------------------- |
 Ubuntu                   | [![Status][ci-ubuntu-20.04]][ci-latest-build] <br> [![Status][ci-ubuntu-22.04]][ci-latest-build] <br> [![Status][ci-ubuntu-24.04]][ci-latest-build] |
 Windows                  | [![Status][ci-windows-x86]][ci-latest-build]  <br> [![Status][ci-windows-x64]][ci-latest-build]   |
-macOS                    | [![Status][ci-macos-15]][ci-macos-latest] <br> [![Status][ci-macos-26]][ci-macos-latest] |
+macOS                    | [![Status][ci-macos-15]][ci-latest-build] <br> [![Status][ci-macos-26]][ci-latest-build] |
 Documentation            | [![Status][ci-docs]][ci-latest-docs] |
 Read the Docs            | [![Documentation Status](https://readthedocs.org/projects/pcl-tutorials/badge/?version=master)](https://pcl.readthedocs.io/projects/tutorials/en/master/?badge=master) |
 
