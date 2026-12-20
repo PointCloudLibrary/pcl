@@ -362,6 +362,35 @@ jobs:
         with:
           fetch-depth: 10
 
+      - name: Free disk space
+        shell: pwsh
+        run: |
+          Get-PSDrive -PSProvider FileSystem | Format-Table Name, @{N='UsedGB';E={[math]::Round($_.Used/1GB,1)}}, @{N='FreeGB';E={[math]::Round($_.Free/1GB,1)}}
+          $paths = @(
+            'C:\Android',
+            'C:\Program Files (x86)\Android',
+            'C:\hostedtoolcache\windows\CodeQL',
+            'C:\ghcup',
+            'C:\Strawberry',
+            'C:\msys64',
+            'C:\Miniconda',
+            'C:\Program Files\dotnet',
+            'C:\Program Files\PostgreSQL',
+            'C:\Program Files\MySQL',
+            'C:\Program Files\MongoDB',
+            'C:\Program Files\LLVM',
+            'C:\Program Files\Eclipse Adoptium',
+            'C:\Program Files\Java',
+            'C:\ProgramData\Chocolatey\lib'
+          )
+          foreach ($p in $paths) {
+            if (Test-Path $p) {
+              Write-Host "Removing $p"
+              Remove-Item -Recurse -Force $p -ErrorAction SilentlyContinue
+            }
+          }
+          Get-PSDrive -PSProvider FileSystem | Format-Table Name, @{N='UsedGB';E={[math]::Round($_.Used/1GB,1)}}, @{N='FreeGB';E={[math]::Round($_.Free/1GB,1)}}
+
       - name: Set vcpkg cache directory
         id: vcpkg
         shell: pwsh
@@ -419,7 +448,8 @@ jobs:
             cjson `
             --triplet "${{ matrix.platform }}-windows-rel" `
             --host-triplet "${{ matrix.platform }}-windows-rel" `
-            --clean-after-build
+            --clean-after-build `
+            --x-buildtrees-root=C:\b
 
       - name: CMake Configuration
         shell: cmd
