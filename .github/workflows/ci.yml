@@ -335,32 +335,81 @@ jobs:
           path: ${{ runner.temp }}/badges/${{ matrix.os }}.json
 
   windows:
-    name: Windows ${{ matrix.platform }}
+    name: Windows ${{ matrix.name }}
     needs: formatting
-    runs-on: windows-2022
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix:
         include:
           - id: windows-x86
+            name: VS2022 x86
+            os: windows-2022
             platform: x86
-            container: pointcloudlibrary/env:windows2022-x86
-            generator: '"Visual Studio 16 2019" -A Win32'
+            generator: '"Visual Studio 17 2022" -A Win32'
           - id: windows-x64
+            name: VS2026 x64
+            os: windows-2025
             platform: x64
-            container: pointcloudlibrary/env:windows2022-x64
-            generator: '"Visual Studio 17 2022" -A x64'
-    container: ${{ matrix.container }}
+            generator: '"Visual Studio 18 2026" -A x64'
     env:
       BUILD_DIR: 'c:\build'
       CONFIGURATION: Release
-      VCPKG_ROOT: 'c:\vcpkg'
 
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 10
+
+      - name: Set vcpkg cache directory
+        shell: pwsh
+        run: |
+          "VCPKG_ROOT=$env:VCPKG_INSTALLATION_ROOT" >> $env:GITHUB_ENV
+          "VCPKG_DEFAULT_BINARY_CACHE=$env:RUNNER_TEMP\vcpkg-cache" >> $env:GITHUB_ENV
+          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\vcpkg-cache" | Out-Null
+
+      - name: Cache vcpkg binary archives
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}\vcpkg-cache
+          key: vcpkg-${{ matrix.os }}-${{ matrix.platform }}-windows-rel-${{ hashFiles('.dev/docker/windows/Dockerfile', '.dev/docker/windows/*-windows-rel.cmake') }}
+          restore-keys: |
+            vcpkg-${{ matrix.os }}-${{ matrix.platform }}-windows-rel-
+
+      - name: Install vcpkg dependencies
+        shell: pwsh
+        run: |
+          Copy-Item ".dev\docker\windows\${{ matrix.platform }}-windows-rel.cmake" "$env:VCPKG_ROOT\triplets\" -Force
+          & "$env:VCPKG_ROOT\vcpkg.exe" install `
+            boost-accumulators `
+            boost-asio `
+            boost-algorithm `
+            boost-filesystem `
+            boost-format `
+            boost-graph `
+            boost-interprocess `
+            boost-iostreams `
+            boost-math `
+            boost-ptr-container `
+            boost-signals2 `
+            boost-sort `
+            boost-uuid `
+            boost-cmake `
+            flann `
+            nanoflann `
+            eigen3 `
+            qhull `
+            glew `
+            freeglut `
+            "vtk[core,qt,opengl]" `
+            gtest `
+            benchmark `
+            openni2 `
+            cjson `
+            --triplet "${{ matrix.platform }}-windows-rel" `
+            --host-triplet "${{ matrix.platform }}-windows-rel" `
+            --clean-after-build
 
       - name: CMake Configuration
         shell: cmd
@@ -383,7 +432,7 @@ jobs:
 
       - name: Build Library
         shell: cmd
-        run: cd /d "%BUILD_DIR%" && cmake --build . --config %CONFIGURATION%
+        run: cd /d "%BUILD_DIR%" && cmake --build . --config %CONFIGURATION% --parallel
 
       - name: Run Unit Tests
         shell: cmd
