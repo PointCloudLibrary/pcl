@@ -356,42 +356,13 @@ jobs:
             generator: '"Visual Studio 18 2026" -A x64'
             vcpkg_ref: 'latest'
     env:
-      BUILD_DIR: 'c:\build'
+      BUILD_DIR: 'D:\build'
       CONFIGURATION: Release
 
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 10
-
-      - name: Free disk space
-        shell: pwsh
-        run: |
-          Get-PSDrive -PSProvider FileSystem | Format-Table Name, @{N='UsedGB';E={[math]::Round($_.Used/1GB,1)}}, @{N='FreeGB';E={[math]::Round($_.Free/1GB,1)}}
-          $paths = @(
-            'C:\Android',
-            'C:\Program Files (x86)\Android',
-            'C:\hostedtoolcache\windows\CodeQL',
-            'C:\ghcup',
-            'C:\Strawberry',
-            'C:\msys64',
-            'C:\Miniconda',
-            'C:\Program Files\dotnet',
-            'C:\Program Files\PostgreSQL',
-            'C:\Program Files\MySQL',
-            'C:\Program Files\MongoDB',
-            'C:\Program Files\LLVM',
-            'C:\Program Files\Eclipse Adoptium',
-            'C:\Program Files\Java',
-            'C:\ProgramData\Chocolatey\lib'
-          )
-          foreach ($p in $paths) {
-            if (Test-Path $p) {
-              Write-Host "Removing $p"
-              Remove-Item -Recurse -Force $p -ErrorAction SilentlyContinue
-            }
-          }
-          Get-PSDrive -PSProvider FileSystem | Format-Table Name, @{N='UsedGB';E={[math]::Round($_.Used/1GB,1)}}, @{N='FreeGB';E={[math]::Round($_.Free/1GB,1)}}
 
       - name: Set up vcpkg and cache directory
         id: vcpkg
@@ -406,7 +377,7 @@ jobs:
 
           $vcpkgRoot = "$env:VCPKG_INSTALLATION_ROOT"
           if (-not (Test-Path "$vcpkgRoot\.git")) {
-            $vcpkgRoot = "$env:RUNNER_TEMP\vcpkg"
+            $vcpkgRoot = "D:\vcpkg"
             git clone --no-checkout https://github.com/microsoft/vcpkg.git $vcpkgRoot
           }
           git -C $vcpkgRoot fetch origin $vcpkgRef
@@ -416,14 +387,15 @@ jobs:
           $rev = (git -C $vcpkgRoot rev-parse HEAD).Trim()
           Write-Host "Using vcpkg commit: $rev ($vcpkgRef)"
           "VCPKG_ROOT=$vcpkgRoot" >> $env:GITHUB_ENV
-          "VCPKG_DEFAULT_BINARY_CACHE=$env:RUNNER_TEMP\vcpkg-cache" >> $env:GITHUB_ENV
-          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\vcpkg-cache" | Out-Null
+          "VCPKG_DEFAULT_BINARY_CACHE=D:\vcpkg-cache" >> $env:GITHUB_ENV
+          "VCPKG_DOWNLOADS=D:\d" >> $env:GITHUB_ENV
+          New-Item -ItemType Directory -Force -Path "D:\vcpkg-cache", "D:\d", "D:\b", "D:\p" | Out-Null
           "revision=$rev" >> $env:GITHUB_OUTPUT
 
       - name: Cache vcpkg binary archives
         uses: actions/cache@v4
         with:
-          path: ${{ runner.temp }}\vcpkg-cache
+          path: D:\vcpkg-cache
           key: vcpkg-${{ matrix.os }}-${{ matrix.platform }}-windows-rel-${{ steps.vcpkg.outputs.revision }}-${{ hashFiles('.dev/docker/windows/Dockerfile', '.dev/docker/windows/*-windows-rel.cmake') }}
           restore-keys: |
             vcpkg-${{ matrix.os }}-${{ matrix.platform }}-windows-rel-${{ steps.vcpkg.outputs.revision }}-
@@ -462,7 +434,8 @@ jobs:
             --triplet "${{ matrix.platform }}-windows-rel" `
             --host-triplet "${{ matrix.platform }}-windows-rel" `
             --clean-after-build `
-            --x-buildtrees-root=C:\b
+            --x-buildtrees-root=D:\b `
+            --x-packages-root=D:\p
 
       - name: CMake Configuration
         shell: cmd
@@ -496,7 +469,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ctest-results-${{ matrix.id }}
-          path: c:\build\**\Test*.xml
+          path: D:\build\**\Test*.xml
           if-no-files-found: ignore
 
       - name: Generate Badge JSON
