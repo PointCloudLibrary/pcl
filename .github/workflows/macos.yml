@@ -19,8 +19,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  formatting:
+    name: Check code formatting
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 10
+
+      - name: Run clang-format
+        run: python3 ./.dev/format.py .
+
+      - name: Compute and show diff
+        run: |
+          git diff > formatting.patch
+          cat formatting.patch
+
+      - name: Upload formatting patch
+        uses: actions/upload-artifact@v4
+        with:
+          name: formatting
+          path: formatting.patch
+
+      - name: Fail if formatting changes are needed
+        run: "[ ! -s formatting.patch ]"
+
   macos:
     name: macOS ${{ matrix.name }}
+    needs: formatting
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     strategy:
@@ -83,3 +109,62 @@ jobs:
           name: ctest-results-${{ matrix.os }}
           path: ${{ runner.temp }}/build/**/Test*.xml
           if-no-files-found: ignore
+
+      - name: Generate Badge JSON
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/badges"
+          case "${{ job.status }}" in
+            success)   MESSAGE="passing";   COLOR="brightgreen" ;;
+            failure)   MESSAGE="failing";   COLOR="red" ;;
+            cancelled) MESSAGE="cancelled"; COLOR="lightgrey" ;;
+            *)         MESSAGE="${{ job.status }}"; COLOR="yellow" ;;
+          esac
+          cat > "$RUNNER_TEMP/badges/${{ matrix.os }}.json" <<EOF
+          {
+            "schemaVersion": 1,
+            "label": "macOS ${{ matrix.name }}",
+            "message": "$MESSAGE",
+            "color": "$COLOR"
+          }
+          EOF
+
+      - name: Upload Badge JSON
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: badge-${{ matrix.os }}
+          path: ${{ runner.temp }}/badges/${{ matrix.os }}.json
+
+  update-badges:
+    name: Update Badges
+    needs: macos
+    if: always() && needs.macos.result != 'skipped' && github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Badge Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: badge-*
+          merge-multiple: true
+          path: badges
+
+      - name: Push to badges branch
+        run: |
+          set -e
+          git clone --depth 1 --branch badges "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" badges-repo \
+            || (mkdir badges-repo && git -C badges-repo init && git -C badges-repo checkout -b badges && git -C badges-repo remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git")
+          cp badges/*.json badges-repo/
+          cd badges-repo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add '*.json'
+          if git diff --cached --quiet; then
+            echo "No badge changes to commit."
+          else
+            git commit -m "Update CI status badges"
+            git push origin badges
+          fi
