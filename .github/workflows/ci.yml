@@ -348,7 +348,7 @@ jobs:
             os: windows-2022
             platform: x86
             generator: '"Visual Studio 17 2022" -A Win32'
-            vcpkg_ref: '2024.11.16'
+            vcpkg_ref: '2026.10.16'
           - id: windows-x64
             name: VS2026 x64
             os: windows-2025
