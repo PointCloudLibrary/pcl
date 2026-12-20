@@ -44,6 +44,30 @@ jobs:
       - name: Fail if formatting changes are needed
         run: "[ ! -s formatting.patch ]"
 
+  clang-tidy:
+    name: clang-tidy
+    needs: formatting
+    runs-on: ubuntu-latest
+    container:
+      image: 'pointcloudlibrary/env:24.04'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 10
+
+      - name: Run clang-tidy
+        run: |
+          bash -c "$(wget -O - https://apt.llvm.org/llvm.sh)"
+          cmake -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+            -DCMAKE_CXX_COMPILER=/usr/bin/clang-18 \
+            -DCMAKE_C_COMPILER=/usr/bin/clang-18 . \
+            -DBUILD_benchmarks=ON \
+            -DBUILD_examples=ON \
+            -DBUILD_surface_on_nurbs=ON \
+            -DBUILD_simulation=ON \
+            -DBUILD_global_tests=ON
+          run-clang-tidy -header-filter='.*'
+
   ubuntu:
     name: Ubuntu ${{ matrix.name }}
     needs: formatting
