@@ -363,18 +363,28 @@ jobs:
           fetch-depth: 10
 
       - name: Set vcpkg cache directory
+        id: vcpkg
         shell: pwsh
         run: |
           "VCPKG_ROOT=$env:VCPKG_INSTALLATION_ROOT" >> $env:GITHUB_ENV
           "VCPKG_DEFAULT_BINARY_CACHE=$env:RUNNER_TEMP\vcpkg-cache" >> $env:GITHUB_ENV
           New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\vcpkg-cache" | Out-Null
+          $rev = "unknown"
+          if (Test-Path "$env:VCPKG_INSTALLATION_ROOT\.git") {
+            $gitRev = git -C "$env:VCPKG_INSTALLATION_ROOT" rev-parse HEAD 2>$null
+            if ($LASTEXITCODE -eq 0 -and $gitRev) {
+              $rev = $gitRev.Trim()
+            }
+          }
+          "revision=$rev" >> $env:GITHUB_OUTPUT
 
       - name: Cache vcpkg binary archives
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}\vcpkg-cache
-          key: vcpkg-${{ matrix.os }}-${{ matrix.platform }}-windows-rel-${{ hashFiles('.dev/docker/windows/Dockerfile', '.dev/docker/windows/*-windows-rel.cmake') }}
+          key: vcpkg-${{ matrix.os }}-${{ matrix.platform }}-windows-rel-${{ steps.vcpkg.outputs.revision }}-${{ hashFiles('.dev/docker/windows/Dockerfile', '.dev/docker/windows/*-windows-rel.cmake') }}
           restore-keys: |
+            vcpkg-${{ matrix.os }}-${{ matrix.platform }}-windows-rel-${{ steps.vcpkg.outputs.revision }}-
             vcpkg-${{ matrix.os }}-${{ matrix.platform }}-windows-rel-
 
       - name: Install vcpkg dependencies
@@ -475,25 +485,62 @@ jobs:
 
   update-badges:
     name: Update Badges
-    needs: [ubuntu, ubuntu-indices, macos, windows]
-    if: >-
-      always() &&
-      (needs.ubuntu.result != 'skipped' ||
-       needs.ubuntu-indices.result != 'skipped' ||
-       needs.macos.result != 'skipped' ||
-       needs.windows.result != 'skipped') &&
-      github.event_name == 'push' &&
-      github.ref == 'refs/heads/master'
+    needs: [formatting, ubuntu, ubuntu-indices, macos, windows]
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - name: Download Badge Artifacts
+        if: >-
+          needs.ubuntu.result != 'skipped' ||
+          needs.ubuntu-indices.result != 'skipped' ||
+          needs.macos.result != 'skipped' ||
+          needs.windows.result != 'skipped'
         uses: actions/download-artifact@v4
         with:
           pattern: badge-*
           merge-multiple: true
           path: badges
+
+      - name: Generate formatting and skipped badges
+        run: |
+          mkdir -p badges
+          case "${{ needs.formatting.result }}" in
+            success)   FMT_MSG="passing";   FMT_COLOR="brightgreen" ;;
+            failure)   FMT_MSG="failing";   FMT_COLOR="red" ;;
+            cancelled) FMT_MSG="cancelled"; FMT_COLOR="lightgrey" ;;
+            *)         FMT_MSG="${{ needs.formatting.result }}"; FMT_COLOR="yellow" ;;
+          esac
+          cat > badges/formatting.json <<EOF
+          {
+            "schemaVersion": 1,
+            "label": "Formatting",
+            "message": "$FMT_MSG",
+            "color": "$FMT_COLOR"
+          }
+          EOF
+
+          if [ "${{ needs.formatting.result }}" != "success" ]; then
+            write_skipped() {
+              cat > "badges/$1.json" <<EOF
+          {
+            "schemaVersion": 1,
+            "label": "$2",
+            "message": "skipped (formatting $FMT_MSG)",
+            "color": "lightgrey"
+          }
+          EOF
+            }
+            write_skipped ubuntu-20.04-gcc "Ubuntu 20.04 GCC"
+            write_skipped ubuntu-24.04-gcc "Ubuntu 24.04 GCC"
+            write_skipped ubuntu-22.04-clang "Ubuntu 22.04 Clang"
+            write_skipped ubuntu-22.04-clang-indices "Ubuntu Indices"
+            write_skipped macos-15 "macOS Sequoia 15"
+            write_skipped macos-26 "macOS Tahoe 26"
+            write_skipped windows-x86 "Windows x86"
+            write_skipped windows-x64 "Windows x64"
+          fi
 
       - name: Push to badges branch
         run: |
