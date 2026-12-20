@@ -348,11 +348,13 @@ jobs:
             os: windows-2022
             platform: x86
             generator: '"Visual Studio 17 2022" -A Win32'
+            vcpkg_ref: '2024.06.15'
           - id: windows-x64
             name: VS2026 x64
             os: windows-2025
             platform: x64
             generator: '"Visual Studio 18 2026" -A x64'
+            vcpkg_ref: 'latest'
     env:
       BUILD_DIR: 'c:\build'
       CONFIGURATION: Release
@@ -391,20 +393,31 @@ jobs:
           }
           Get-PSDrive -PSProvider FileSystem | Format-Table Name, @{N='UsedGB';E={[math]::Round($_.Used/1GB,1)}}, @{N='FreeGB';E={[math]::Round($_.Free/1GB,1)}}
 
-      - name: Set vcpkg cache directory
+      - name: Set up vcpkg and cache directory
         id: vcpkg
         shell: pwsh
         run: |
-          "VCPKG_ROOT=$env:VCPKG_INSTALLATION_ROOT" >> $env:GITHUB_ENV
+          $vcpkgRef = "${{ matrix.vcpkg_ref }}"
+          if ($vcpkgRef -eq "latest") {
+            $release = Invoke-RestMethod -Uri "https://api.github.com/repos/microsoft/vcpkg/releases/latest" -Headers @{ "User-Agent" = "GitHubActions" }
+            $vcpkgRef = $release.tag_name
+            Write-Host "Resolved latest vcpkg release tag: $vcpkgRef"
+          }
+
+          $vcpkgRoot = "$env:VCPKG_INSTALLATION_ROOT"
+          if (-not (Test-Path "$vcpkgRoot\.git")) {
+            $vcpkgRoot = "$env:RUNNER_TEMP\vcpkg"
+            git clone --no-checkout https://github.com/microsoft/vcpkg.git $vcpkgRoot
+          }
+          git -C $vcpkgRoot fetch origin $vcpkgRef
+          git -C $vcpkgRoot checkout --force FETCH_HEAD
+          & "$vcpkgRoot\bootstrap-vcpkg.bat" -disableMetrics
+
+          $rev = (git -C $vcpkgRoot rev-parse HEAD).Trim()
+          Write-Host "Using vcpkg commit: $rev ($vcpkgRef)"
+          "VCPKG_ROOT=$vcpkgRoot" >> $env:GITHUB_ENV
           "VCPKG_DEFAULT_BINARY_CACHE=$env:RUNNER_TEMP\vcpkg-cache" >> $env:GITHUB_ENV
           New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\vcpkg-cache" | Out-Null
-          $rev = "unknown"
-          if (Test-Path "$env:VCPKG_INSTALLATION_ROOT\.git") {
-            $gitRev = git -C "$env:VCPKG_INSTALLATION_ROOT" rev-parse HEAD 2>$null
-            if ($LASTEXITCODE -eq 0 -and $gitRev) {
-              $rev = $gitRev.Trim()
-            }
-          }
           "revision=$rev" >> $env:GITHUB_OUTPUT
 
       - name: Cache vcpkg binary archives
