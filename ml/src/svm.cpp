@@ -3259,7 +3259,6 @@ svm_load_model(const char* model_file_name)
       char *idx, buff[10001]; // 1 char more than 10000 to leave room for \0 at the end
       int ii = 0;
       // char delims[]="\t: ";
-      model->scaling = Malloc(struct svm_node, 1);
       res = fscanf(fp, "%10000[^\n]", buff);
       if (res <= 0)
         continue;
@@ -3267,14 +3266,39 @@ svm_load_model(const char* model_file_name)
 
       while (idx != nullptr) {
         char* val = strtok(nullptr, " \t");
-        int pre_ii = ii;
-        ii = atoi(idx);
 
-        model->scaling = Realloc(model->scaling, struct svm_node, ii + 2);
+        if (val == nullptr) // an index without a value ends the list
+          break;
+
+        int pre_ii = ii;
+        char* idx_end;
+        const long index = strtol(idx, &idx_end, 10);
+        struct svm_node* new_scaling = nullptr;
+
+        // the index sizes the table and picks the slot written into it below, so it
+        // has to stay inside the table; strtol saturates where atoi would wrap an
+        // out of range index back into it
+        if (idx_end != idx && index >= 0 &&
+            index <= std::numeric_limits<int>::max() - 2) {
+          ii = static_cast<int>(index);
+          new_scaling = Realloc(model->scaling, struct svm_node, ii + 2);
+        }
+
+        if (new_scaling == nullptr) {
+          fprintf(stderr, "invalid scaling factor in model file: [%s]\n", idx);
+          free(model->rho);
+          free(model->label);
+          free(model->nSV);
+          free(model->scaling);
+          free(model);
+          return nullptr;
+        }
+
+        model->scaling = new_scaling;
 
         // setting to zero the non defined scaling factors
 
-        for (int j = pre_ii + 1; j < ii; j++) {
+        for (int j = pre_ii; j < ii; j++) {
           model->scaling[j].index = 0;
           model->scaling[j].value = 0;
         }
