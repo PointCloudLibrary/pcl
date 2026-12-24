@@ -3286,7 +3286,10 @@ svm_load_model(const char* model_file_name)
 
         if (new_scaling == nullptr) {
           fprintf(stderr, "invalid scaling factor in model file: [%s]\n", idx);
+          fclose(fp);
           free(model->rho);
+          free(model->probA);
+          free(model->probB);
           free(model->label);
           free(model->nSV);
           free(model->scaling);
