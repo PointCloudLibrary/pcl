@@ -140,8 +140,7 @@ pcl::PCDReader::readHeader (std::istream &fs, pcl::PCLPointCloud2 &cloud,
   std::string line;
 
   // field_sizes represents the size of one element in a field (e.g., float = 4, char = 1)
-  // field_counts represents the number of elements in a field (e.g., x = 1, normal_x = 1, fpfh = 33)
-  std::vector<int> field_sizes, field_counts;
+  std::vector<int> field_sizes;
   // field_types represents the type of data in a field (e.g., F = float, U = unsigned)
   std::vector<char> field_types;
   std::vector<std::string> st;
@@ -264,8 +263,6 @@ pcl::PCDReader::readHeader (std::istream &fs, pcl::PCLPointCloud2 &cloud,
         // Allocate enough memory to accommodate all fields
         if (specified_channel_count != static_cast<int> (cloud.fields.size ()))
           throw "The number of elements in <COUNT> differs than the number of elements in <FIELDS>!";
-
-        field_counts.resize (specified_channel_count);
 
         std::int64_t offset = 0;
         for (int i = 0; i < specified_channel_count; ++i)
