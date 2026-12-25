@@ -88,6 +88,15 @@ private:
                     pcl::PointCloud<pcl::PointXYZI>& maxima,
                     float tLow);
 
+  /** \brief Compute an image derivative with the given kernel type.
+   * \param[out] output derivative image; only the intensity channel and the
+   * image dimensions are transferred when PointOutT differs from PointInT
+   * \param[in] kernel_type derivative kernel to apply
+   */
+  void
+  computeDerivative(pcl::PointCloud<PointOutT>& output,
+                    typename kernel<PointInT>::KERNEL_ENUM kernel_type);
+
 public:
   using Ptr = shared_ptr<Edge<PointInT, PointOutT>>;
   using ConstPtr = shared_ptr<const Edge<PointInT, PointOutT>>;
