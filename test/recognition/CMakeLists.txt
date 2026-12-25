@@ -16,6 +16,10 @@ PCL_ADD_TEST(a_recognition_ism_test test_recognition_ism
              LINK_WITH pcl_gtest pcl_io pcl_features pcl_recognition
              ARGUMENTS "${PCL_SOURCE_DIR}/test/ism_train.pcd" "${PCL_SOURCE_DIR}/test/ism_test.pcd")
 
+PCL_ADD_TEST(a_recognition_hv_test test_recognition_hv
+             FILES test_recognition_hv.cpp
+             LINK_WITH pcl_gtest pcl_common pcl_features pcl_recognition)
+
 if(BUILD_keypoints)
   PCL_ADD_TEST(a_recognition_cg_test test_recognition_cg
                FILES test_recognition_cg.cpp
