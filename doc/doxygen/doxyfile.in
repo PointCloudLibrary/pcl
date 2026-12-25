@@ -138,7 +138,8 @@ EXCLUDE_SYMBOLS        =
 EXAMPLE_PATH           =
 EXAMPLE_PATTERNS       = *
 EXAMPLE_RECURSIVE      = NO
-IMAGE_PATH             = "@PCL_SOURCE_DIR@/doc/doxygen"
+IMAGE_PATH             = "@PCL_SOURCE_DIR@/doc/doxygen" \
+                         "@PCL_SOURCE_DIR@/doc/tutorials/content/images"
 INPUT_FILTER           =
 FILTER_PATTERNS        =
 FILTER_SOURCE_FILES    = NO
