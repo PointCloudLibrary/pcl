@@ -10,3 +10,4 @@ if(NOT build)
 endif()
 
 PCL_ADD_TEST(ml_kmeans test_ml_kmeans FILES test_kmeans.cpp LINK_WITH pcl_gtest pcl_common pcl_ml)
+PCL_ADD_TEST(ml_svm test_ml_svm FILES test_svm.cpp LINK_WITH pcl_gtest pcl_common pcl_ml)
