@@ -1,15 +1,34 @@
-FROM pointcloudlibrary/env:22.04
+ARG UBUNTU_VERSION=26.04
+
+FROM "ubuntu:${UBUNTU_VERSION}"
 
 ENV DEBIAN_FRONTEND=noninteractive
+ENV PATH="/opt/venv/bin:${PATH}"
 
 RUN apt-get update \
- && apt-get install -y \
+ && apt-get -V --no-install-recommends install -y \
+      build-essential \
+      ca-certificates \
+      cmake \
       doxygen-latex \
       dvipng \
-      graphviz \
       git \
-      python3-pip \
+      graphviz \
+      libboost-iostreams-dev \
+      libeigen3-dev \
+      libgl-dev \
+      openssh-client \
       pandoc \
- && rm -rf /var/lib/apt/lists/*
+      python3-venv \
+ && rm -rf /var/lib/apt/lists/* \
+           /usr/share/doc/* \
+           /usr/share/man/*
 
-RUN pip3 install Jinja2 sphinx sphinxcontrib-doxylink sphinx_rtd_theme requests grip
+RUN python3 -m venv /opt/venv \
+ && pip install --no-cache-dir \
+      Jinja2 \
+      sphinx \
+      sphinxcontrib-doxylink \
+      sphinx_rtd_theme \
+      requests \
+      grip
