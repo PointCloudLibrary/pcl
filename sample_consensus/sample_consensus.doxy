@@ -12,7 +12,7 @@
   Other models can be used to detect and segment objects with common geometric structures  (e.g., fitting a cylinder 
   model to a mug).
 
-  \image html http://www.pointclouds.org/assets/images/contents/documentation/sample_consensus_planes_cylinders.png
+  \image html sample_consensus_planes_cylinders.jpg
 
   The following models are supported:
   <ul>

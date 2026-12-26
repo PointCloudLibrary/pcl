@@ -11,7 +11,7 @@ a cubic bounding box which encapsulates all points. At every tree level, this sp
 becomes subdivided by a factor of 2 which  results in an increased voxel resolution. 
 
 The <b>pcl_octree</b> implementation provides efficient nearest neighbor search routines,
-such as "Neighbors within Voxel Search”, “K Nearest Neighbor Search” and 
+such as “Neighbors within Voxel Search”, “K Nearest Neighbor Search” and
 “Neighbors within Radius Search”. It automatically adjusts its dimension to the point 
 data set. A set of leaf node classes provide additional functionality, such as 
 spatial "occupancy" and "point density per voxel" checks. Functions for serialization 
@@ -23,9 +23,9 @@ The following figure illustrates the voxel bounding boxes of an octree nodes at 
 The octree voxels are surrounding every 3D point from the bunny's surface. The red dots represent the point data. 
 This image is created with the octree_viewer (visualization/tools/octree_viewer).
 
-For examples how to use the <b>pcl_octree</b> library, please visit the <a href="http://www.pointclouds.org/documentation/tutorials/">pcl tutorial page</a>.
+For examples of how to use the <b>pcl_octree</b> library, see the <a href="https://pcl.readthedocs.io/projects/tutorials/en/latest/">PCL tutorials</a>.
 
-\image html http://www.pointclouds.org/assets/images/contents/documentation/octree_bunny.png
+\image html octree_bunny.jpg
 
 
 	\section secOctreeRequirements Requirements

@@ -19,7 +19,7 @@ and a standard deviation, all points whose mean distances are outside an
 interval defined by the global distances mean and standard deviation can be
 considered as outliers and trimmed from the dataset.
 
-\image html http://www.pointclouds.org/assets/images/contents/documentation/filters_statistical_noise.png
+\image html statistical_removal_2.jpg
 
 	
   \section secFiltersRequirements Requirements

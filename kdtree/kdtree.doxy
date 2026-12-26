@@ -13,7 +13,7 @@
   be used to find correspondences between groups of points or feature descriptors or to define the local neighborhood 
   around a point or points.
 
-  \image html http://www.pointclouds.org/assets/images/contents/documentation/kdtree_mug.png
+  \image html kdtree_mug.jpg
 	
 	\section secKDtreeRequirements Requirements
 	- \ref common "common"
