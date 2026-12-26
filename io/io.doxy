@@ -42,9 +42,9 @@
     <tr><td>Automatic format detection</td><td>\link pcl::io::save(const std::string&,const pcl::PointCloud<PointT>&) save \endlink</td><td>\link pcl::io::save(const std::string&,const pcl::PCLPointCloud2&,unsigned) save \endlink</td><td>\link pcl::io::save(const std::string&,const pcl::PolygonMesh&,unsigned) save \endlink</td><td>\link pcl::io::save(const std::string&,const pcl::TextureMesh&,unsigned) save \endlink</td></tr>
   </table>
 	
-  PCL can process point clouds from different sensing devices. For examples
-  of how to capture data, see \ref pcl::OpenNIGrabber for OpenNI-compatible
-  cameras, \ref pcl::EnsensoGrabber for Ensenso stereo cameras, and
+  For details on capturing point clouds, see the class references for
+  \ref pcl::OpenNIGrabber for OpenNI-compatible cameras,
+  \ref pcl::EnsensoGrabber for Ensenso stereo cameras, and
   \ref pcl::HDLGrabber for Velodyne HDL lidar sensors.
 
   \section secIoRequirements Requirements

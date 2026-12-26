@@ -138,6 +138,8 @@ EXCLUDE_SYMBOLS        =
 EXAMPLE_PATH           =
 EXAMPLE_PATTERNS       = *
 EXAMPLE_RECURSIVE      = NO
+# The images/ prefix in visualization.doxy distinguishes files here from
+# identically named files in images/visualization/ during recursive lookup.
 IMAGE_PATH             = "@PCL_SOURCE_DIR@/doc/doxygen" \
                          "@PCL_SOURCE_DIR@/doc/tutorials/content/images"
 INPUT_FILTER           =
