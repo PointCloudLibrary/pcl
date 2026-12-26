@@ -9,7 +9,7 @@
 #
 
 # This script is run inside OSS-fuzz's docker image
-# and builds PCL's fuzzers to run continuously 
+# and builds PCL's fuzzers to run continuously
 # through OSS-fuzz.
 # In the OSS-fuzz  docker image PCL is located at $SRC/pcl.
 
@@ -86,4 +86,25 @@ zip $OUT/pcd_reader_fuzzer_seed_corpus.zip \
         $SRC/pcl/test/milk.pcd \
         $SRC/pcl/test/pcl_logo.pcd
 cp pcd_reader_fuzzer.dict $OUT/
+
+# ply_mesh_fuzzer
+$CXX $CXXFLAGS -DPCLAPI_EXPORTS \
+        -I/src/pcl/build/include -I/src/pcl/common/include \
+        -I/src/pcl/dssdk/include \
+        -I/src/pcl/io/include -isystem /usr/include/eigen3 \
+        -O2 -g -DNDEBUG -fPIC -std=c++17 \
+        -o ply_mesh_fuzzer.o -c ply_mesh_fuzzer.cpp
+
+$CXX $CXXFLAGS $LIB_FUZZING_ENGINE ply_mesh_fuzzer.o \
+        ../../build/lib/libpcl_io.a ../../build/lib/libpcl_io_ply.a \
+        ../../build/lib/libpcl_common.a \
+        /usr/local/lib/libboost_filesystem.a -o $OUT/ply_mesh_fuzzer -lm
+
+# The binary seeds are generated (see gen_ply_seeds.py); the ascii seeds are
+# checked in under ply_seed_corpus/.
+python3 gen_ply_seeds.py ply_seed_corpus
+zip $OUT/ply_mesh_fuzzer_seed_corpus.zip \
+        ply_seed_corpus/*.ply \
+        $SRC/pcl/test/cube.ply
+cp ply_mesh_fuzzer.dict $OUT/
 
