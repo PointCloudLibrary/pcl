@@ -40,6 +40,7 @@
 #include <pcl/common/pcl_filesystem.h>
 #include <pcl/console/print.h>
 #include <fcntl.h>
+#include <cstdint>
 #include <cstring>
 
 #include <boost/property_tree/ptree.hpp>
@@ -380,6 +381,12 @@ pcl::io::LZFImageReader::loadImageBlob (const std::string &filename,
     PCL_ERROR ("[pcl::io::LZFImageReader::loadImage] Error during lseek ()!\n");
     return (false);
   }
+  if (data_size < LZF_HEADER_SIZE)
+  {
+    raw_close (fd);
+    PCL_ERROR ("[pcl::io::LZFImageReader::loadImage] File size (%ld) is smaller than header size (%d)!\n", data_size, LZF_HEADER_SIZE);
+    return (false);
+  }
   raw_lseek (fd, 0, SEEK_SET);
 
 #ifdef _WIN32
@@ -411,11 +418,12 @@ pcl::io::LZFImageReader::loadImageBlob (const std::string &filename,
   {
     PCL_ERROR ("[pcl::io::LZFImageReader::loadImage] Wrong signature header! Should be 'P'C'L'Z'F'.\n");
 #ifdef _WIN32
-  UnmapViewOfFile (map);
-  CloseHandle (fm);
+    UnmapViewOfFile (map);
+    CloseHandle (fm);
 #else
     ::munmap (map, data_size);
 #endif
+    raw_close (fd);
     return (false);
   }
   memcpy (&width_,            &map[5], sizeof (std::uint32_t));
@@ -426,15 +434,16 @@ pcl::io::LZFImageReader::loadImageBlob (const std::string &filename,
   std::uint32_t compressed_size;
   memcpy (&compressed_size,   &map[29], sizeof (std::uint32_t));
 
-  if (compressed_size + header_size != data_size)
+  if (static_cast<std::uint64_t> (compressed_size) + header_size != static_cast<std::uint64_t> (data_size))
   {
-    PCL_ERROR ("[pcl::io::LZFImageReader::loadImage] Number of bytes to decompress written in file (%u) differs from what it should be (%u)!\n", compressed_size, data_size - header_size);
+    PCL_ERROR ("[pcl::io::LZFImageReader::loadImage] Number of bytes to decompress written in file (%u) differs from what it should be (%ld)!\n", compressed_size, data_size - header_size);
 #ifdef _WIN32
-  UnmapViewOfFile (map);
-  CloseHandle (fm);
+    UnmapViewOfFile (map);
+    CloseHandle (fm);
 #else
     ::munmap (map, data_size);
 #endif
+    raw_close (fd);
     return (false);
   }
 

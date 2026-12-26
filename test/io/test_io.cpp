@@ -48,6 +48,7 @@
 #include <pcl/io/ply_io.h>
 #include <pcl/io/ascii_io.h>
 #include <pcl/io/obj_io.h>
+#include <pcl/io/debayer.h>
 #include <pcl/io/lzf.h>
 #include <pcl/io/lzf_image_io.h>
 #include <pcl/io/low_level_io.h>
@@ -2112,6 +2113,109 @@ TEST (PCL, LZFImageWrappedDimensions)
   remove ("test_lzf_rgb.pclzf");
   remove ("test_lzf_yuv.pclzf");
   remove ("test_lzf_bayer.pclzf");
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+TEST (PCL, LZFImageWrappedCompressedSize)
+{
+  // A 36-byte file claiming compressed_size = 0xFFFFFFFF used to wrap
+  // compressed_size + 37 to 36 in 32-bit unsigned arithmetic and pass the file
+  // size check in LZFImageReader::loadImageBlob.
+  char short_file[36] = {};
+  const std::uint32_t width = 1, height = 1, compressed_size = 0xFFFFFFFFu;
+  memcpy (&short_file[0], "PCLZF", 5);
+  memcpy (&short_file[5], &width, sizeof (width));
+  memcpy (&short_file[9], &height, sizeof (height));
+  memcpy (&short_file[13], "depth16", 7);
+  memcpy (&short_file[29], &compressed_size, sizeof (compressed_size));
+  {
+    std::ofstream fs ("test_lzf_wrapped_short.pclzf", std::ios::binary);
+    fs.write (short_file, sizeof (short_file));
+  }
+
+  // Also test a file larger than the 37-byte header with an oversized compressed_size.
+  char oversized_file[40] = {};
+  const std::uint32_t uncompressed_size = 2;
+  memcpy (&oversized_file[0], "PCLZF", 5);
+  memcpy (&oversized_file[5], &width, sizeof (width));
+  memcpy (&oversized_file[9], &height, sizeof (height));
+  memcpy (&oversized_file[13], "depth16", 7);
+  memcpy (&oversized_file[29], &compressed_size, sizeof (compressed_size));
+  memcpy (&oversized_file[33], &uncompressed_size, sizeof (uncompressed_size));
+  {
+    std::ofstream fs ("test_lzf_wrapped_oversized.pclzf", std::ios::binary);
+    fs.write (oversized_file, sizeof (oversized_file));
+  }
+
+  PointCloud<PointXYZ> depth_cloud;
+  pcl::io::LZFDepth16ImageReader reader;
+  EXPECT_FALSE (reader.read ("test_lzf_wrapped_short.pclzf", depth_cloud));
+  EXPECT_FALSE (reader.read ("test_lzf_wrapped_oversized.pclzf", depth_cloud));
+  EXPECT_EQ (remove ("test_lzf_wrapped_short.pclzf"), 0);
+  EXPECT_EQ (remove ("test_lzf_wrapped_oversized.pclzf"), 0);
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+TEST (PCL, LZFBayerInvalidDimensions)
+{
+  const auto write_bayer_pclzf = [] (const std::string &filename,
+                                     const std::uint32_t width,
+                                     const std::uint32_t height)
+  {
+    const std::uint32_t uncompressed_size = width * height;
+    std::vector<char> raw (uncompressed_size, 0x40);
+    std::vector<char> compressed (uncompressed_size * 2 + 64);
+    const std::uint32_t compressed_size = pcl::lzfCompress (
+        raw.data (), uncompressed_size, compressed.data (),
+        static_cast<std::uint32_t> (compressed.size ()));
+    ASSERT_GT (compressed_size, 0u);
+
+    char header[37] = {};
+    memcpy (&header[0], "PCLZF", 5);
+    memcpy (&header[5], &width, sizeof (width));
+    memcpy (&header[9], &height, sizeof (height));
+    memcpy (&header[13], "bayer8", 6);
+    memcpy (&header[29], &compressed_size, sizeof (compressed_size));
+    memcpy (&header[33], &uncompressed_size, sizeof (uncompressed_size));
+
+    std::ofstream fs (filename, std::ios::binary);
+    fs.write (header, sizeof (header));
+    fs.write (compressed.data (), compressed_size);
+  };
+
+  // DeBayer processes 2-pixel borders on all four sides in 2x2 Bayer cells, so
+  // dimensions smaller than 4 or odd dimensions must be rejected without writing
+  // out of bounds.
+  const std::uint32_t invalid_dims[][2] = {
+      {1, 1}, {1, 4}, {4, 1}, {2, 2}, {2, 4}, {4, 2}, {3, 4}, {4, 3}, {5, 4}, {4, 5}};
+  for (const auto &dim : invalid_dims)
+  {
+    write_bayer_pclzf ("test_lzf_bayer_invalid.pclzf", dim[0], dim[1]);
+    PointCloud<PointXYZRGBA> cloud;
+    pcl::io::LZFBayer8ImageReader reader;
+    EXPECT_FALSE (reader.read ("test_lzf_bayer_invalid.pclzf", cloud));
+    EXPECT_FALSE (reader.readOMP ("test_lzf_bayer_invalid.pclzf", cloud));
+    EXPECT_EQ (remove ("test_lzf_bayer_invalid.pclzf"), 0);
+
+    std::vector<unsigned char> bayer (static_cast<std::size_t> (dim[0]) * dim[1], 0x55);
+    std::vector<unsigned char> rgb (static_cast<std::size_t> (dim[0]) * dim[1] * 3 + 16, 0xAA);
+    pcl::io::DeBayer debayer;
+    debayer.debayerBilinear (bayer.data (), rgb.data (), dim[0], dim[1]);
+    debayer.debayerEdgeAware (bayer.data (), rgb.data (), dim[0], dim[1]);
+    debayer.debayerEdgeAwareWeighted (bayer.data (), rgb.data (), dim[0], dim[1]);
+    for (const unsigned char byte : rgb)
+      EXPECT_EQ (byte, 0xAA);
+  }
+
+  // Minimum valid 4x4 even dimensions should still decode cleanly.
+  write_bayer_pclzf ("test_lzf_bayer_valid.pclzf", 4, 4);
+  PointCloud<PointXYZRGBA> valid_cloud;
+  pcl::io::LZFBayer8ImageReader reader;
+  EXPECT_TRUE (reader.read ("test_lzf_bayer_valid.pclzf", valid_cloud));
+  EXPECT_EQ (valid_cloud.size (), 16u);
+  EXPECT_TRUE (reader.readOMP ("test_lzf_bayer_valid.pclzf", valid_cloud));
+  EXPECT_EQ (valid_cloud.size (), 16u);
+  EXPECT_EQ (remove ("test_lzf_bayer_valid.pclzf"), 0);
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////

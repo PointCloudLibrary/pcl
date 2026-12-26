@@ -36,6 +36,7 @@
  */
 #include <cstdlib> // for abs
 
+#include <pcl/console/print.h>
 #include <pcl/io/debayer.h>
 
 #define AVG(a,b) static_cast<unsigned char>((int(a) + int(b)) >> 1)
@@ -52,6 +53,11 @@ pcl::io::DeBayer::debayerBilinear (
     int bayer_line_step2,
     unsigned rgb_line_step) const
 {
+  if (width < 4 || height < 4 || (width % 2) != 0 || (height % 2) != 0)
+  {
+    PCL_ERROR ("[pcl::io::DeBayer::debayerBilinear] Invalid Bayer image dimensions (%u x %u): width and height must be even and at least 4.\n", width, height);
+    return;
+  }
   if (bayer_line_step == 0)
     bayer_line_step = width;
   if (bayer_line_step2 == 0)
@@ -420,6 +426,11 @@ pcl::io::DeBayer::debayerEdgeAware (
     int bayer_line_step2,
     unsigned rgb_line_step) const
 {
+  if (width < 4 || height < 4 || (width % 2) != 0 || (height % 2) != 0)
+  {
+    PCL_ERROR ("[pcl::io::DeBayer::debayerEdgeAware] Invalid Bayer image dimensions (%u x %u): width and height must be even and at least 4.\n", width, height);
+    return;
+  }
   if (bayer_line_step == 0)
     bayer_line_step = width;
   if (bayer_line_step2 == 0)
@@ -806,6 +817,11 @@ pcl::io::DeBayer::debayerEdgeAwareWeighted (
     int bayer_line_step2,
     unsigned rgb_line_step) const
 {
+  if (width < 4 || height < 4 || (width % 2) != 0 || (height % 2) != 0)
+  {
+    PCL_ERROR ("[pcl::io::DeBayer::debayerEdgeAwareWeighted] Invalid Bayer image dimensions (%u x %u): width and height must be even and at least 4.\n", width, height);
+    return;
+  }
   if (bayer_line_step == 0)
     bayer_line_step = width;
   if (bayer_line_step2 == 0)
