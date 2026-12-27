@@ -192,20 +192,16 @@ pcl::SampleConsensusModelEllipse3D<PointT>::computeModelCoefficients (const Indi
   float par_b = std::sqrt(-M0.determinant() / (M.determinant() * eigvals_M(1)));
   const float par_h = (con_B * con_E - 2.0 * con_C * con_D) / (4.0 * con_A * con_C - std::pow(con_B, 2));
   const float par_k = (con_B * con_D - 2.0 * con_A * con_E) / (4.0 * con_A * con_C - std::pow(con_B, 2));
-  const float par_t = (M_PI / 2.0 - std::atan((con_A - con_C) / con_B)) / 2.0; // equivalent to: acot((con_A - con_C) / con_B) / 2.0;
+  // Tilt of the semi-major axis: the direction in which the quadratic form of the conic is smallest
+  // (the sign makes it independent of the sign of the eigenvector)
+  const float sgn = (con_A + con_C) > 0.0f ? 1.0f : -1.0f;
+  const float par_t = std::atan2(-sgn * con_B, sgn * (con_C - con_A)) / 2.0f;
 
   // Convert the center point of the ellipse to global coordinates
   // (the if statement ensures that 'par_a' always refers to the semi-major axis length)
-  Eigen::Vector3f p_ctr;
-  float aux_par(0.0);
-  if (par_a > par_b) {
-    p_ctr.noalias() = p0 + Rot * Eigen::Vector3f(par_h, par_k, 0.0);
-  } else {
-    aux_par = par_a;
-    par_a = par_b;
-    par_b = aux_par;
-    p_ctr.noalias() = p0 + Rot * Eigen::Vector3f(par_k, par_h, 0.0);
-  }
+  const Eigen::Vector3f p_ctr = p0 + Rot * Eigen::Vector3f(par_h, par_k, 0.0);
+  if (par_a < par_b)
+    std::swap(par_a, par_b);
 
   // Center (x, y, z)
   model_coefficients[0] = static_cast<float>(p_ctr(0));
@@ -222,13 +218,8 @@ pcl::SampleConsensusModelEllipse3D<PointT>::computeModelCoefficients (const Indi
   model_coefficients[6] = static_cast<float>(ellipse_normal[1]);
   model_coefficients[7] = static_cast<float>(ellipse_normal[2]);
 
-  // Retrieve the ellipse point at the tilt angle t (par_t), along the local x-axis
-  const Eigen::VectorXf params = (Eigen::VectorXf(5) << par_a, par_b, par_h, par_k, par_t).finished();
-  Eigen::Vector3f p_th_(0.0, 0.0, 0.0);
-  internal::get_ellipse_point(params, par_t, p_th_(0), p_th_(1));
-
-  // Redefinition of the x-axis of the ellipse's local reference frame
-  x_axis = (Rot * p_th_).normalized();
+  // Redefinition of the x-axis of the ellipse's local reference frame: along the semi-major axis
+  x_axis = (Rot * Eigen::Vector3f(std::cos(par_t), std::sin(par_t), 0.0)).normalized();
   model_coefficients[8] = static_cast<float>(x_axis[0]);
   model_coefficients[9] = static_cast<float>(x_axis[1]);
   model_coefficients[10] = static_cast<float>(x_axis[2]);
@@ -302,7 +293,7 @@ pcl::SampleConsensusModelEllipse3D<PointT>::getDistancesToModel (const Eigen::Ve
     // point it intersects the tangent.
     const Eigen::Vector2f distanceVector = internal::dvec2ellipse(params, p_(0), p_(1), th_opt);
 
-    distances[i++] = distanceVector.norm();
+    distances[i++] = std::sqrt(distanceVector.squaredNorm() + p_(2) * p_(2));
   }
 }
 
@@ -361,7 +352,7 @@ pcl::SampleConsensusModelEllipse3D<PointT>::selectWithinDistance (
     float th_opt;
     const Eigen::Vector2f distanceVector = internal::dvec2ellipse(params, p_(0), p_(1), th_opt);
 
-    const double sqr_dist = distanceVector.squaredNorm();
+    const double sqr_dist = distanceVector.squaredNorm() + p_(2) * p_(2);
     if (sqr_dist < squared_threshold)
     {
       // Returns the indices of the points whose distances are smaller than the threshold
@@ -420,7 +411,7 @@ pcl::SampleConsensusModelEllipse3D<PointT>::countWithinDistance (
     float th_opt;
     const Eigen::Vector2f distanceVector = internal::dvec2ellipse(params, p_(0), p_(1), th_opt);
 
-    if (distanceVector.squaredNorm() < squared_threshold)
+    if (distanceVector.squaredNorm() + p_(2) * p_(2) < squared_threshold)
       nr_p++;
   }
   return (nr_p);
@@ -661,7 +652,7 @@ pcl::SampleConsensusModelEllipse3D<PointT>::doSamplesVerifyModel (
     float th_opt;
     const Eigen::Vector2f distanceVector = internal::dvec2ellipse(params, p_(0), p_(1), th_opt);
 
-    if (distanceVector.squaredNorm() > squared_threshold)
+    if (distanceVector.squaredNorm() + p_(2) * p_(2) > squared_threshold)
       return (false);
   }
   return (true);
