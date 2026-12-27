@@ -1974,6 +1974,10 @@ TEST (PCL, PCDReaderFieldLayoutOutsidePoint)
     // without a TYPE line the fields keep the default float32 datatype, so each one
     // writes four bytes into the single byte that SIZE reserved for it
     "VERSION .7\nFIELDS x y\nSIZE 1 1\nWIDTH 1\nHEIGHT 1\nPOINTS 1\nDATA ascii\n",
+    // SIZE has fewer entries than TYPE (found by fuzzer)
+    "VERSION .7\nFIELDS x y\nSIZE 4 4\nFIELDS x y z\nTYPE F F F\nCOUNT 1 1 1\nWIDTH 1\nHEIGHT 1\nPOINTS 1\nDATA ascii\n",
+    // SIZE has fewer entries than COUNT (found by fuzzer)
+    "VERSION .7\nFIELDS x y\nSIZE 4 4\nTYPE F F\nFIELDS x y z\nCOUNT 1 1 1\nWIDTH 1\nHEIGHT 1\nPOINTS 1\nDATA ascii\n",
   };
   PCDReader reader;
   for (const auto &header : headers)

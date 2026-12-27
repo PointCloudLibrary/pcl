@@ -204,7 +204,7 @@ pcl::PCDReader::readHeader (std::istream &fs, pcl::PCLPointCloud2 &cloud,
 
         // Allocate enough memory to accommodate all fields
         if (specified_channel_count != static_cast<int> (cloud.fields.size ()))
-          throw "The number of elements in <SIZE> differs than the number of elements in <FIELDS>!";
+          throw "The number of elements in <SIZE> differs from the number of elements in <FIELDS>!";
 
         // Resize to accommodate the number of values
         field_sizes.resize (specified_channel_count);
@@ -239,7 +239,10 @@ pcl::PCDReader::readHeader (std::istream &fs, pcl::PCLPointCloud2 &cloud,
 
         // Allocate enough memory to accommodate all fields
         if (specified_channel_count != static_cast<int> (cloud.fields.size ()))
-          throw "The number of elements in <TYPE> differs than the number of elements in <FIELDS>!";
+          throw "The number of elements in <TYPE> differs from the number of elements in <FIELDS>!";
+        
+        if (specified_channel_count != static_cast<int> (field_sizes.size ()))
+          throw "The number of elements in <TYPE> differs from the number of elements in <SIZE>!";
 
         // Resize to accommodate the number of values
         field_types.resize (specified_channel_count);
@@ -247,7 +250,10 @@ pcl::PCDReader::readHeader (std::istream &fs, pcl::PCLPointCloud2 &cloud,
         for (int i = 0; i < specified_channel_count; ++i)
         {
           field_types[i] = st.at (i + 1).c_str ()[0];
-          cloud.fields[i].datatype = static_cast<std::uint8_t> (getFieldType (field_sizes[i], field_types[i]));
+          const auto type = getFieldType (field_sizes[i], field_types[i]);
+          if (type == -1)
+            PCL_WARN("[pcl::PCDReader::readHeader] Found field with unrecognized type (name='%s', size=%i, type=%c)\n", cloud.fields[i].name.c_str(), field_sizes[i], field_types[i]);
+          cloud.fields[i].datatype = static_cast<std::uint8_t> (type);
         }
         continue;
       }
@@ -262,7 +268,10 @@ pcl::PCDReader::readHeader (std::istream &fs, pcl::PCLPointCloud2 &cloud,
 
         // Allocate enough memory to accommodate all fields
         if (specified_channel_count != static_cast<int> (cloud.fields.size ()))
-          throw "The number of elements in <COUNT> differs than the number of elements in <FIELDS>!";
+          throw "The number of elements in <COUNT> differs from the number of elements in <FIELDS>!";
+        
+        if (specified_channel_count != static_cast<int> (field_sizes.size ()))
+          throw "The number of elements in <COUNT> differs from the number of elements in <SIZE>!";
 
         std::int64_t offset = 0;
         for (int i = 0; i < specified_channel_count; ++i)
