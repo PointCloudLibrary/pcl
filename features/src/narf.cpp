@@ -574,6 +574,11 @@ Narf::loadBinary (std::istream& file)
   }
   pcl::loadBinary(position_.matrix(), file);
   pcl::loadBinary(transformation_.matrix(), file);
+  if (!file)
+  {
+    std::cerr << __PRETTY_FUNCTION__ << "Incorrect position or transformation!\n";
+    return;
+  }
   file.read(reinterpret_cast<char*>(&surface_patch_pixel_size_), sizeof(surface_patch_pixel_size_));
   surface_patch_ = new float[static_cast<std::size_t>(surface_patch_pixel_size_)*static_cast<std::size_t>(surface_patch_pixel_size_)];
   file.read(reinterpret_cast<char*>(surface_patch_),
