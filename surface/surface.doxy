@@ -13,19 +13,19 @@ composed of multiple scans that are not aligned perfectly.  The complexity
 of the surface estimation can be adjusted, and normals can be estimated in
 the same step if needed.
 
-\image html http://www.pointclouds.org/documentation/tutorials/_images/resampling_1.jpg
+\image html resampling_1.jpg
 
 Meshing is a general way to create a surface out of points, and currently
 there are two algorithms provided: a very fast triangulation of the original
 points, and a slower meshing that does smoothing and hole filling as well.
 
-\image html http://www.pointclouds.org/assets/images/contents/documentation/surface_meshing.png
+\image html surface_meshing.jpg
 
 Creating a convex or concave hull is useful for example when there is a need
 for a simplified surface representation or when boundaries need to be
 extracted.
 
-\image html http://www.pointclouds.org/assets/images/contents/documentation/surface_hull.png
+\image html surface_hull.jpg
 
 Please visit the tutorials on http://www.pointclouds.org for more information.
 	

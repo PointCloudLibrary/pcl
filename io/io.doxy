@@ -8,11 +8,11 @@
   variety of sensing devices. An introduction to some of these capabilities can
   be found in the following tutorials:
 
-	- <a href="http://pointclouds.org/documentation/tutorials/pcd_file_format.php#pcd-file-format">The PCD (Point Cloud Data) file format</a>
-	- <a href="http://pointclouds.org/documentation/tutorials/reading_pcd.php#reading-pcd">Reading PointCloud data from PCD files</a>
-	- <a href="http://pointclouds.org/documentation/tutorials/writing_pcd.php#writing-pcd">Writing PointCloud data to PCD files</a>
-	- <a href="http://pointclouds.org/documentation/tutorials/openni_grabber.php#openni-grabber">The OpenNI Grabber Framework in PCL</a>
-	- <a href="http://pointclouds.org/documentation/tutorials/ensenso_cameras.php">Grabbing point clouds from Ensenso cameras</a>
+	- <a href="https://pcl.readthedocs.io/projects/tutorials/en/latest/pcd_file_format.html">The PCD (Point Cloud Data) file format</a>
+	- <a href="https://pcl.readthedocs.io/projects/tutorials/en/latest/reading_pcd.html">Reading PointCloud data from PCD files</a>
+	- <a href="https://pcl.readthedocs.io/projects/tutorials/en/latest/writing_pcd.html">Writing PointCloud data to PCD files</a>
+	- <a href="https://pcl.readthedocs.io/projects/tutorials/en/latest/openni_grabber.html">The OpenNI Grabber Framework in PCL</a>
+	- <a href="https://pcl.readthedocs.io/projects/tutorials/en/latest/ensenso_cameras.html">Grabbing point clouds from Ensenso cameras</a>
 
   <table>
     <caption>Reading from files</caption>
@@ -42,19 +42,10 @@
     <tr><td>Automatic format detection</td><td>\link pcl::io::save(const std::string&,const pcl::PointCloud<PointT>&) save \endlink</td><td>\link pcl::io::save(const std::string&,const pcl::PCLPointCloud2&,unsigned) save \endlink</td><td>\link pcl::io::save(const std::string&,const pcl::PolygonMesh&,unsigned) save \endlink</td><td>\link pcl::io::save(const std::string&,const pcl::TextureMesh&,unsigned) save \endlink</td></tr>
   </table>
 	
-  PCL is agnostic with respect to the data sources that are used to generate 3D
-  point clouds. While OpenNI-compatible cameras have recently been at the
-  center of attention in the 3D/robotics sensing community, many of the devices
-  enumerated below have been used with PCL tools in the past:
-
-  \image html http://pointclouds.org/assets/images/contents/documentation/io/pr2.jpg
-  \image html http://pointclouds.org/assets/images/contents/documentation/io/composite.jpg
-  \image html http://pointclouds.org/assets/images/contents/documentation/io/lms400.jpg
-  \image html http://pointclouds.org/assets/images/contents/documentation/io/openni.jpg
-  \image html http://pointclouds.org/assets/images/contents/documentation/io/trimble.jpg
-  \image html http://pointclouds.org/assets/images/contents/documentation/io/minolta.jpg
-  \image html http://pointclouds.org/assets/images/contents/documentation/io/fujiw3.jpg
-  \image html http://pointclouds.org/assets/images/contents/documentation/io/borg.jpg
+  For details on capturing point clouds, see the class references for
+  \ref pcl::OpenNIGrabber for OpenNI-compatible cameras,
+  \ref pcl::EnsensoGrabber for Ensenso stereo cameras, and
+  \ref pcl::HDLGrabber for Velodyne HDL lidar sensors.
 
   \section secIoRequirements Requirements
   - \ref common "common"

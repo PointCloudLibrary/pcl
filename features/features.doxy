@@ -13,7 +13,7 @@ data space selected around the query point is usually referred as the
 The following figure shows a simple example of a selected query point, and its
 selected k-neighborhood. 
 
-\image html http://www.pointclouds.org/assets/images/contents/documentation/features_normal.png
+\image html features_normal.jpg
 
 An example of two of the most widely used geometric point features are the
 underlying surface's estimated curvature and normal at a query point <b>p</b>.
@@ -34,7 +34,7 @@ will be estimated from the eigenvalues as:
 
 <center>\f$\frac{\lambda_0}{\lambda_0 + \lambda_1 + \lambda_2}\f$, where \f$\lambda_0 < \lambda_1 < \lambda_2\f$.</center>
 
-\image html http://www.pointclouds.org/assets/images/contents/documentation/features_bunny.png
+\image html features_bunny.jpg
 
 Please visit http://www.pointclouds.org for more information.
 

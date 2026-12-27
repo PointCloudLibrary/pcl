@@ -10,17 +10,17 @@
   <ul>
   <li> methods for rendering and setting visual properties (colors, point sizes, opacity, etc) for any n-D point cloud 
        datasets in pcl::PointCloud<T> format;
-       \image html http://www.pointclouds.org/documentation/overview/_images/bunny.jpg
+       \image html images/bunny.jpg
   <li> methods for drawing basic 3D shapes on screen (e.g., cylinders, spheres,lines, polygons, etc) either from sets 
        of points or from parametric equations;
-       \image html http://www.pointclouds.org/documentation/overview/_images/shapes.jpg
+       \image html images/shapes.jpg
   <li> a histogram visualization module (PCLHistogramVisualizer) for 2D plots;
-       \image html http://www.pointclouds.org/documentation/overview/_images/histogram.jpg
+       \image html images/histogram.jpg
   <li> a multitude of Geometry and Color handler for pcl::PointCloud<T> datasets;
-       \image html http://www.pointclouds.org/documentation/overview/_images/normals.jpg
-       \image html http://www.pointclouds.org/documentation/overview/_images/pcs.jpg
+       \image html images/normals.jpg
+       \image html images/pcs.jpg
   <li> a pcl::RangeImage visualization module.
-       \image html http://www.pointclouds.org/documentation/overview/_images/range_image.jpg
+       \image html images/range_image.jpg
   </ul>
 
   The package makes use of the VTK library for 3D rendering for range image and 2D operations.
