@@ -439,12 +439,7 @@ namespace pcl
 
 	struct Compaction
 	{
-		enum
-		{
-			CTA_SIZE = 256,
-
-			WARPS = CTA_SIZE/ Warp::WARP_SIZE
-		};
+    enum { CTA_SIZE = 256 };
 
 		int* head_points_in;
 		PtrStep<int>  verts_inds_in;
@@ -465,7 +460,9 @@ namespace pcl
 		{
 			int idx = threadIdx.x + blockIdx.x * blockDim.x;
 
-      if (__all_sync (__activemask (), idx >= facet_count))
+      // Only whole warps may return before the ballot and shuffle.
+      constexpr unsigned FULL_MASK = 0xFFFFFFFF;
+      if (__all_sync (FULL_MASK, idx >= facet_count))
         return;
 
 			int empty = 0;
@@ -490,32 +487,22 @@ namespace pcl
 				  empty = 1;
 			}
 
-      int total = __popc (__ballot_sync (__activemask (), empty));
+      const unsigned empty_mask = __ballot_sync (FULL_MASK, empty);
+      if (empty_mask != 0)
+      {
+        int base = 0;
+        if (Warp::laneId () == 0)
+          base = atomicAdd (empty_count, __popc (empty_mask));
+        base = __shfl_sync (FULL_MASK, base, 0);
 
-			if (total > 0)
-			{
-        int offset = Warp::binaryExclScan (__ballot_sync (__activemask (), empty));
-
-				volatile __shared__ int wapr_buffer[WARPS];
-
-				int laneid = Warp::laneId();
-				int warpid = Warp::id();
-				if (laneid == 0)
-				{
-					int old = atomicAdd(empty_count, total);
-					wapr_buffer[warpid] = old;
-				}
-				int old = wapr_buffer[warpid];
-
-                if (empty)
-                {
-				  empty_facets.ptr(0)[old + offset] = verts_inds_in.ptr(0)[idx];
-				  empty_facets.ptr(1)[old + offset] = verts_inds_in.ptr(1)[idx];
-				  empty_facets.ptr(2)[old + offset] = verts_inds_in.ptr(2)[idx];
-
-                  int a1 = verts_inds_in.ptr(0)[idx], a2 = verts_inds_in.ptr(1)[idx], a3 = verts_inds_in.ptr(2)[idx];
-                }
-			}
+        if (empty)
+        {
+          const int offset = base + Warp::binaryExclScan (empty_mask);
+          empty_facets.ptr (0)[offset] = verts_inds_in.ptr (0)[idx];
+          empty_facets.ptr (1)[offset] = verts_inds_in.ptr (1)[idx];
+          empty_facets.ptr (2)[offset] = verts_inds_in.ptr (2)[idx];
+        }
+      }
 		}
 	};
 
