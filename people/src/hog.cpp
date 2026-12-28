@@ -493,7 +493,9 @@ pcl::people::HOG::grad1 (float *I, float *Gx, float *Gy, int h, int w, int x) co
   
   r = 0.5f;
   for(; y<h-1; y++)
-    GRADY(.5f); In--; GRADY(1);
+    GRADY(.5f);
+  In--;
+  GRADY(1);
 #endif
 }
       

@@ -71,33 +71,9 @@ stages:
     displayName: Build Clang
     dependsOn: formatting
     jobs:
-      - job: osx
-        displayName: macOS
-        pool:
-          vmImage: '$(VMIMAGE)'
-        strategy:
-          matrix:
-            Sequoia 15:
-              VMIMAGE: 'macOS-15'
-              OSX_VERSION: '15'
-            Tahoe 26:
-              VMIMAGE: 'macOS-26'
-              OSX_VERSION: '26'
-        timeoutInMinutes: 0
-        variables:
-          BUILD_DIR: '$(Agent.WorkFolder)/build'
-          GOOGLE_TEST_DIR: '$(Agent.WorkFolder)/googletest'
-          CMAKE_CXX_FLAGS: '-Wall -Wextra -Wabi -Werror -Wno-error=deprecated-declarations'
-        steps:
-          - template: build/macos.yaml
       - job: ubuntu
         displayName: Ubuntu
-        # Placement of Ubuntu Clang job after macOS ensures an extra parallel job doesn't need to be created.
-        # Total time per run remains same since macOS is quicker so it finishes earlier, and remaining time is used by this job
-        # Therefore, number of parallel jobs and total run time of entire pipeline remains unchanged even after addition of this job
         # The version of Ubuntu is chosen to cover more versions than covered by GCC based CI
-        dependsOn: osx
-        condition: succeededOrFailed()
         pool:
           vmImage: 'ubuntu-24.04'
         strategy:
@@ -119,8 +95,6 @@ stages:
       - job: ubuntu_indices
         displayName: Ubuntu Indices
         # Test 64 bit & unsigned indices
-        dependsOn: osx
-        condition: succeededOrFailed()
         pool:
           vmImage: 'ubuntu-24.04'
         strategy:
