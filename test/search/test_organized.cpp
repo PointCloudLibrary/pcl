@@ -297,6 +297,57 @@ TEST (PCL, Organized_Neighbor_Pointcloud_Nearest_K_1_Search)
   }
 }
 
+TEST (PCL, Organized_Neighbor_Pointcloud_Nearest_K_Search_Sphere_Reaches_Camera_Plane)
+{
+  PointCloud<PointXYZ>::Ptr cloudIn (new PointCloud<PointXYZ> ());
+  cloudIn->width = 100;
+  cloudIn->height = 3;
+  cloudIn->is_dense = true;
+  cloudIn->points.resize (cloudIn->width * cloudIn->height);
+
+  for (unsigned int v = 0; v < cloudIn->height; ++v)
+  {
+    for (unsigned int u = 0; u < cloudIn->width; ++u)
+    {
+      (*cloudIn)[v * cloudIn->width + u] = PointXYZ (
+          20.0f * static_cast<float> (u),
+          20.0f * (static_cast<float> (v) - 1.0f),
+          100.0f);
+    }
+  }
+
+  (*cloudIn)[1 * cloudIn->width + 20] = PointXYZ (6.0f, 0.0f, 1.5f); // index 120
+  (*cloudIn)[1 * cloudIn->width + 50] = PointXYZ (4.0f, 0.0f, 0.4f); // index 150
+
+  Eigen::Matrix<float, 3, 4> projection;
+  projection << 5.0f, 0.0f, 0.0f, 0.0f,
+                0.0f, 5.0f, 1.0f, 0.0f,
+                0.0f, 0.0f, 1.0f, 0.0f;
+
+  search::OrganizedNeighbor<PointXYZ> organizedNeighborSearch;
+  organizedNeighborSearch.setProjectionMatrix (projection);
+  ASSERT_TRUE (organizedNeighborSearch.setInputCloud (cloudIn));
+
+  const PointXYZ query (4.0f, 0.0f, 1.0f);
+  pcl::Indices k1_indices;
+  std::vector<float> k1_sqr_distances;
+  ASSERT_EQ (organizedNeighborSearch.nearestKSearch (query, 1, k1_indices, k1_sqr_distances), 1);
+  ASSERT_EQ (k1_indices.size (), 1u);
+  ASSERT_EQ (k1_sqr_distances.size (), 1u);
+  EXPECT_EQ (k1_indices[0], 150);
+  EXPECT_NEAR (k1_sqr_distances[0], 0.36f, 1e-5f);
+
+  pcl::Indices k2_indices;
+  std::vector<float> k2_sqr_distances;
+  ASSERT_EQ (organizedNeighborSearch.nearestKSearch (query, 2, k2_indices, k2_sqr_distances), 2);
+  ASSERT_EQ (k2_indices.size (), 2u);
+  ASSERT_EQ (k2_sqr_distances.size (), 2u);
+  EXPECT_EQ (k2_indices[0], 150);
+  EXPECT_NEAR (k2_sqr_distances[0], 0.36f, 1e-5f);
+  EXPECT_EQ (k2_indices[1], 120);
+  EXPECT_NEAR (k2_sqr_distances[1], 4.25f, 1e-5f);
+}
+
 TEST (PCL, Organized_Neighbor_Pointcloud_Neighbours_Within_Radius_Search)
 {
   constexpr unsigned int test_runs = 10;

@@ -288,7 +288,7 @@ pcl::search::OrganizedNeighbor<PointT>::getProjectedRadiusSearchBox (const Point
   float det = b * b - a * c;
   if (squared_radius == 0.0f && det < 0)
     det = 0;
-  if (det < 0)
+  if (det < 0 || a >= 0)
   {
     minY = 0;
     maxY = input_->height - 1;
@@ -310,7 +310,7 @@ pcl::search::OrganizedNeighbor<PointT>::getProjectedRadiusSearchBox (const Point
   det = b * b - a * c;
   if (squared_radius == 0.0f && det < 0)
     det = 0;
-  if (det < 0)
+  if (det < 0 || a >= 0)
   {
     minX = 0;
     maxX = input_->width - 1;
