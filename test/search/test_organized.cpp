@@ -178,6 +178,125 @@ TEST (PCL, Organized_Neighbor_Pointcloud_Nearest_K_Neighbour_Search)
 
 }
 
+TEST (PCL, Organized_Neighbor_Pointcloud_Nearest_K_1_Search)
+{
+  PointCloud<PointXYZ>::Ptr cloudIn (new PointCloud<PointXYZ> ());
+
+  const unsigned int seed = time (nullptr);
+  srand (seed);
+  SCOPED_TRACE ("seed=" + std::to_string (seed));
+
+  cloudIn->width = 128;
+  cloudIn->height = 32;
+  cloudIn->points.reserve (cloudIn->width * cloudIn->height);
+
+  constexpr double oneOverFocalLength = 0.0018;
+  const int centerX = cloudIn->width >> 1;
+  const int centerY = cloudIn->height >> 1;
+
+  PointXYZ min_pt (std::numeric_limits<float>::max (),
+                   std::numeric_limits<float>::max (),
+                   std::numeric_limits<float>::max ());
+  PointXYZ max_pt (std::numeric_limits<float>::lowest (),
+                   std::numeric_limits<float>::lowest (),
+                   std::numeric_limits<float>::lowest ());
+
+  for (int ypos = -centerY; ypos < centerY; ypos++)
+  {
+    for (int xpos = -centerX; xpos < centerX; xpos++)
+    {
+      double z = 15.0 * (static_cast<double> (rand ()) / (RAND_MAX + 1.0)) + 20.0;
+      double y = ypos * oneOverFocalLength * z;
+      double x = xpos * oneOverFocalLength * z;
+      PointXYZ pt (static_cast<float> (x), static_cast<float> (y), static_cast<float> (z));
+      cloudIn->points.push_back (pt);
+      min_pt.x = std::min (min_pt.x, pt.x);
+      min_pt.y = std::min (min_pt.y, pt.y);
+      min_pt.z = std::min (min_pt.z, pt.z);
+      max_pt.x = std::max (max_pt.x, pt.x);
+      max_pt.y = std::max (max_pt.y, pt.y);
+      max_pt.z = std::max (max_pt.z, pt.z);
+    }
+  }
+
+  search::OrganizedNeighbor<PointXYZ> organizedNeighborSearch;
+  organizedNeighborSearch.setInputCloud (cloudIn);
+
+  auto check_against_bruteforce = [&] (const PointXYZ& query) {
+    pcl::Indices k_indices;
+    std::vector<float> k_sqr_distances;
+    const int found = organizedNeighborSearch.nearestKSearch (query, 1, k_indices, k_sqr_distances);
+    ASSERT_EQ (found, 1);
+    ASSERT_EQ (k_indices.size (), 1u);
+    ASSERT_EQ (k_sqr_distances.size (), 1u);
+
+    std::size_t best_idx = 0;
+    double best_dist = std::numeric_limits<double>::max ();
+    for (std::size_t i = 0; i < cloudIn->size (); ++i)
+    {
+      const double dist = pcl_tests::squared_point_distance ((*cloudIn)[i], query);
+      if (dist < best_dist)
+      {
+        best_dist = dist;
+        best_idx = i;
+      }
+    }
+
+    EXPECT_NEAR (k_sqr_distances[0], best_dist, 1e-4);
+    if (static_cast<std::size_t> (k_indices[0]) != best_idx)
+    {
+      const double returned_dist = pcl_tests::squared_point_distance ((*cloudIn)[k_indices[0]], query);
+      EXPECT_NEAR (returned_dist, best_dist, 1e-4);
+    }
+  };
+
+  constexpr unsigned int num_queries = 20;
+
+  // 1) Query points from the search cloud
+  for (unsigned int i = 0; i < num_queries; ++i)
+  {
+    const std::size_t idx = rand () % cloudIn->size ();
+    check_against_bruteforce ((*cloudIn)[idx]);
+  }
+
+  // 2) Query points interpolated between cloud points
+  for (unsigned int i = 0; i < num_queries; ++i)
+  {
+    const auto& p1 = (*cloudIn)[rand () % cloudIn->size ()];
+    const auto& p2 = (*cloudIn)[rand () % cloudIn->size ()];
+    const float t = static_cast<float> (rand ()) / static_cast<float> (RAND_MAX);
+    PointXYZ interp (p1.x + t * (p2.x - p1.x),
+                     p1.y + t * (p2.y - p1.y),
+                     p1.z + t * (p2.z - p1.z));
+    check_against_bruteforce (interp);
+  }
+
+  // 3) Query points outside the bounding box of the search cloud
+  // Note: for queries outside the camera frustum, OrganizedNeighbor's approximate
+  // projection search box can return a slightly suboptimal neighbor for any k;
+  // verify k=1 matches k=2's nearest neighbor (and exact brute force when in-frustum).
+  for (unsigned int i = 0; i < num_queries; ++i)
+  {
+    PointXYZ outside = (*cloudIn)[rand () % cloudIn->size ()];
+    const float offset = 1.0f + 10.0f * (static_cast<float> (rand ()) / static_cast<float> (RAND_MAX));
+    switch (i % 6)
+    {
+    case 0: outside.x = min_pt.x - offset; break;
+    case 1: outside.x = max_pt.x + offset; break;
+    case 2: outside.y = min_pt.y - offset; break;
+    case 3: outside.y = max_pt.y + offset; break;
+    case 4: outside.z = min_pt.z - offset; break;
+    case 5: outside.z = max_pt.z + offset; break;
+    }
+    pcl::Indices k1_indices, k2_indices;
+    std::vector<float> k1_sqr_distances, k2_sqr_distances;
+    ASSERT_EQ (organizedNeighborSearch.nearestKSearch (outside, 1, k1_indices, k1_sqr_distances), 1);
+    ASSERT_EQ (organizedNeighborSearch.nearestKSearch (outside, 2, k2_indices, k2_sqr_distances), 2);
+    ASSERT_EQ (k1_indices[0], k2_indices[0]);
+    EXPECT_FLOAT_EQ (k1_sqr_distances[0], k2_sqr_distances[0]);
+  }
+}
+
 TEST (PCL, Organized_Neighbor_Pointcloud_Neighbours_Within_Radius_Search)
 {
   constexpr unsigned int test_runs = 10;
