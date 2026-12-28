@@ -65,7 +65,7 @@ namespace pcl
                 int total = points.size * indices.size;
                 int idx = blockIdx.x * CTA_SIZE + threadIdx.x;
 
-                if (idx > total)
+                if (idx >= total)
                     return;
 
                 int index_i = idx / points.size; // indices
@@ -125,7 +125,7 @@ namespace pcl
                 int total = points.size * indices.size;
                 int idx = blockIdx.x * CTA_SIZE + threadIdx.x;
 
-                if (idx > total)
+                if (idx >= total)
                     return;
 
                 int index_i = idx / points.size; // indices
