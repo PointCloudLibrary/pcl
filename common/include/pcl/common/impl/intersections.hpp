@@ -92,11 +92,11 @@ planeWithPlaneIntersection (const Eigen::Matrix<Scalar, 4, 1> &plane_a,
   plane_a_norm.normalize ();
   plane_b_norm.normalize ();
 
-  // Test if planes are parallel
-  double test_cos = plane_a_norm.dot (plane_b_norm);
-  double tolerance_cos = 1 - sin (std::abs (angular_tolerance));
+  // Test if planes are parallel. The sine of the angle between the normals is used because the cosine
+  // is not precise enough for small angles.
+  const double test_sin = plane_a_norm.cross (plane_b_norm).norm ();
 
-  if (std::abs (test_cos) > tolerance_cos)
+  if (test_sin <= std::sin (std::abs (angular_tolerance)))
   {
       PCL_DEBUG ("Plane A and Plane B are parallel.\n");
       return (false);

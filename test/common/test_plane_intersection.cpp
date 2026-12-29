@@ -278,6 +278,50 @@ TEST (PCL, planeWithPlaneIntersection)
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+template <typename Scalar> void
+testPlaneIntersectionAngularTolerance (const double angle, const double tolerance, const bool expect_line)
+{
+  using Vector4 = Eigen::Matrix<Scalar, 4, 1>;
+
+  // Two planes that contain the line x = 1, z = 2 and that are rotated by the given angle around it.
+  // The scale checks that the plane normals do not have to be normalized.
+  const Scalar c = std::cos (angle), s = std::sin (angle);
+  const Vector4 plane_a (0, 0, 1, -2);
+  const Vector4 plane_b (3 * s, 0, 3 * c, -3 * (s + 2 * c));
+
+  for (const Scalar sign : {1, -1}) // same and opposite direction of the normals
+  {
+    SCOPED_TRACE ("angle " + std::to_string (angle) + ", tolerance " + std::to_string (tolerance));
+    Eigen::Matrix<Scalar, Eigen::Dynamic, 1> line;
+    ASSERT_EQ (expect_line, pcl::planeWithPlaneIntersection<Scalar> (plane_a, sign * plane_b, line, tolerance));
+    if (expect_line)
+    {
+      EXPECT_NEAR (line[0], 1.0, 1e-2);
+      EXPECT_NEAR (line[2], 2.0, 1e-2);
+      EXPECT_NEAR (std::abs (line.template tail<3> ().normalized ()[1]), 1.0, 1e-3);
+    }
+  }
+}
+
+TEST (PCL, planeWithPlaneIntersectionAngularTolerance)
+{
+  // 0.1 is the default tolerance
+  for (const double tolerance : {0.01, 0.1, 0.5})
+  {
+    for (const double factor : {0.0, 0.5, 0.95})
+    {
+      testPlaneIntersectionAngularTolerance<float> (factor * tolerance, tolerance, false);
+      testPlaneIntersectionAngularTolerance<double> (factor * tolerance, tolerance, false);
+    }
+    for (const double factor : {1.05, 2.0})
+    {
+      testPlaneIntersectionAngularTolerance<float> (factor * tolerance, tolerance, true);
+      testPlaneIntersectionAngularTolerance<double> (factor * tolerance, tolerance, true);
+    }
+  }
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 TEST (PCL, threePlanesIntersection)
 {
   // Testing with floats/doubles
