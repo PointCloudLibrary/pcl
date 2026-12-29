@@ -322,6 +322,30 @@ TEST (PCL, planeWithPlaneIntersectionAngularTolerance)
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+TEST (PCL, planeWithPlaneIntersectionLargeTolerance)
+{
+  // The angle between two planes is at most pi/2, so they are always within a larger tolerance
+  for (const double angle : {0.5, 1.4, M_PI_2})
+  {
+    testPlaneIntersectionAngularTolerance<float> (angle, 2.0, false);
+    testPlaneIntersectionAngularTolerance<double> (angle, 2.0, false);
+  }
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+TEST (PCL, planeWithPlaneIntersectionAlmostParallel)
+{
+  const double angle = 0.00105;
+  const Eigen::Vector4f plane_a (0, 0, 1, 0);
+  const Eigen::Vector4f plane_b (std::sin (angle), 0, std::cos (angle), -1);
+  Eigen::VectorXf line;
+  ASSERT_TRUE (pcl::planeWithPlaneIntersection (plane_a, plane_b, line, 0.001));
+  EXPECT_NEAR (line[0], 1.0 / std::sin (angle), 1e-2);
+  EXPECT_NEAR (line[1], 0.0, 1e-4);
+  EXPECT_NEAR (line[2], 0.0, 1e-4);
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 TEST (PCL, threePlanesIntersection)
 {
   // Testing with floats/doubles

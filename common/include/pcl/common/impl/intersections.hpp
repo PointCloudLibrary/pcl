@@ -83,8 +83,8 @@ planeWithPlaneIntersection (const Eigen::Matrix<Scalar, 4, 1> &plane_a,
 {
   using Vector3 = Eigen::Matrix<Scalar, 3, 1>;
   using Vector4 = Eigen::Matrix<Scalar, 4, 1>;
-  using Vector5 = Eigen::Matrix<Scalar, 5, 1>;
-  using Matrix5 = Eigen::Matrix<Scalar, 5, 5>;
+  using Vector5 = Eigen::Matrix<double, 5, 1>;
+  using Matrix5 = Eigen::Matrix<double, 5, 5>;
 
   // Normalize plane normals
   Vector3 plane_a_norm (plane_a.template head<3> ());
@@ -92,11 +92,12 @@ planeWithPlaneIntersection (const Eigen::Matrix<Scalar, 4, 1> &plane_a,
   plane_a_norm.normalize ();
   plane_b_norm.normalize ();
 
-  // Test if planes are parallel. The sine of the angle between the normals is used because the cosine
-  // is not precise enough for small angles.
-  const double test_sin = plane_a_norm.cross (plane_b_norm).norm ();
+  // Test if planes are parallel. The angle between them (0 to pi/2) is computed with atan2, because
+  // acos is not precise enough for small angles.
+  const double angle = std::atan2 (static_cast<double> (plane_a_norm.cross (plane_b_norm).norm ()),
+                                   static_cast<double> (std::abs (plane_a_norm.dot (plane_b_norm))));
 
-  if (test_sin <= std::sin (std::abs (angular_tolerance)))
+  if (angle <= std::abs (angular_tolerance))
   {
       PCL_DEBUG ("Plane A and Plane B are parallel.\n");
       return (false);
@@ -106,6 +107,7 @@ planeWithPlaneIntersection (const Eigen::Matrix<Scalar, 4, 1> &plane_a,
   line_direction.normalized();
 
   // Construct system of equations using lagrange multipliers with one objective function and two constraints
+  // It is solved in double precision, because it is badly conditioned if the planes are almost parallel
   Matrix5 langrange_coefs;
   langrange_coefs << 2,0,0, plane_a[0], plane_b[0],
                      0,2,0, plane_a[1], plane_b[1],
@@ -118,7 +120,7 @@ planeWithPlaneIntersection (const Eigen::Matrix<Scalar, 4, 1> &plane_a,
 
   line.resize(6);
   // Solve for the lagrange multipliers
-  line.template head<3>() = langrange_coefs.colPivHouseholderQr().solve(b).template head<3> ();
+  line.template head<3>() = langrange_coefs.colPivHouseholderQr().solve(b).template head<3> ().template cast<Scalar> ();
   line.template tail<3>() = line_direction.template head<3>();
   return (true);
 }
