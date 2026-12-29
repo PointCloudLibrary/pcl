@@ -41,6 +41,8 @@
 
 #include <algorithm> // for std::max
 #include <cassert>
+#include <cmath> // for std::abs, std::sqrt
+#include <limits>
 #include <type_traits> // for std::false_type, std::true_type, std::void_t
 #include <utility>     // for std::declval
 
@@ -158,9 +160,9 @@ searchNeighborsWithinRadius(const RadiusSearchContext<PointT>& ctx,
       searchNeighborsWithinRadius<PointT, LeafNode, BranchNode>(
           ctx,
           static_cast<const BranchNode*>(child_node),
-          (child_idx & 4u) ? (min_x + child_side_len) : min_x,
-          (child_idx & 2u) ? (min_y + child_side_len) : min_y,
-          (child_idx & 1u) ? (min_z + child_side_len) : min_z,
+          (child_idx & 4u) ? mid_x : min_x,
+          (child_idx & 2u) ? mid_y : min_y,
+          (child_idx & 1u) ? mid_z : min_z,
           child_side_len * 0.5);
       if (ctx.max_nn != 0 && ctx.k_indices.size() == ctx.max_nn)
         return;
@@ -499,30 +501,51 @@ OctreePointCloudSearch<PointT, LeafContainerT, BranchContainerT>::
                                       std::vector<float>& k_sqr_distances,
                                       uindex_t max_nn) const
 {
-  if (tree_depth > this->octree_depth_)
+  const double threshold = radiusSquared + this->epsilon_;
+  if (tree_depth > this->octree_depth_ || !(threshold > 0.0))
     return;
 
+  // Use the same coordinates as genOctreeKeyforPoint, before truncation. Splits
+  // are now integer multiples of a power of two, even for decimal resolutions.
   const double child_side_len =
-      this->resolution_ *
       static_cast<double>(uindex_t{1} << (this->octree_depth_ - tree_depth));
   const double parent_side_len = child_side_len * 2.0;
 
-  const detail::RadiusSearchContext<PointT> ctx{this->input_.get(),
-                                                point,
-                                                radiusSquared,
-                                                radiusSquared + this->epsilon_,
-                                                static_cast<double>(point.x),
-                                                static_cast<double>(point.y),
-                                                static_cast<double>(point.z),
-                                                k_indices,
-                                                k_sqr_distances,
-                                                max_nn};
+  // Widen only the box test. Allow one float epsilon for the subtraction,
+  // square and each of the two sums, plus underflow of all three squares.
+  const double radius = std::sqrt(threshold + 3.0 * std::numeric_limits<float>::min());
+  const double leaf_margin = 4.0 * std::numeric_limits<float>::epsilon() * radius;
+
+  // Each root expansion can shift the origin once. Converting the query and
+  // point to voxel coordinates adds two subtractions and two divisions. Twice
+  // the largest coordinate magnitude bounds the width of the tree.
+  const double scale = std::max({std::abs(this->min_x_),
+                                 std::abs(this->max_x_),
+                                 std::abs(this->min_y_),
+                                 std::abs(this->max_y_),
+                                 std::abs(this->min_z_),
+                                 std::abs(this->max_z_)});
+  const double key_margin = (this->octree_depth_ + 4.0) *
+                            std::numeric_limits<double>::epsilon() * 2.0 * scale;
+  const double pruning_radius = (radius + leaf_margin + key_margin) / this->resolution_;
+
+  const detail::RadiusSearchContext<PointT> ctx{
+      this->input_.get(),
+      point,
+      radiusSquared,
+      pruning_radius * pruning_radius,
+      (point.x - this->min_x_) / this->resolution_,
+      (point.y - this->min_y_) / this->resolution_,
+      (point.z - this->min_z_) / this->resolution_,
+      k_indices,
+      k_sqr_distances,
+      max_nn};
   detail::searchNeighborsWithinRadius<PointT, LeafNode, BranchNode>(
       ctx,
       node,
-      static_cast<double>(key.x) * parent_side_len + this->min_x_,
-      static_cast<double>(key.y) * parent_side_len + this->min_y_,
-      static_cast<double>(key.z) * parent_side_len + this->min_z_,
+      static_cast<double>(key.x) * parent_side_len,
+      static_cast<double>(key.y) * parent_side_len,
+      static_cast<double>(key.z) * parent_side_len,
       child_side_len);
 }
 
