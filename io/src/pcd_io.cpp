@@ -1175,6 +1175,16 @@ pcl::PCDWriter::writeASCII (const std::string &file_name, const pcl::PCLPointClo
     return (-1);
   }
 
+  if constexpr (std::numeric_limits<pcl::uindex_t>::max () >
+                std::numeric_limits<std::size_t>::max ())
+  {
+    if (cloud.width > std::numeric_limits<std::size_t>::max () ||
+        cloud.height > std::numeric_limits<std::size_t>::max ())
+    {
+      PCL_ERROR ("[pcl::PCDWriter::writeASCII] Cloud dimensions exceed size_t!\n");
+      return (-1);
+    }
+  }
   const std::size_t width = cloud.width;
   const std::size_t height = cloud.height;
   constexpr std::size_t max_nr_points =
