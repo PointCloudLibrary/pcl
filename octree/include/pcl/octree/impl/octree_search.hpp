@@ -39,6 +39,7 @@
 #ifndef PCL_OCTREE_SEARCH_IMPL_H_
 #define PCL_OCTREE_SEARCH_IMPL_H_
 
+#include <algorithm> // for std::max
 #include <cassert>
 #include <type_traits> // for std::false_type, std::true_type, std::void_t
 #include <utility>     // for std::declval
@@ -77,6 +78,121 @@ getPointIndices(const T& leaf)
   pcl::Indices decoded_point_vector;
   leaf.getPointIndices(decoded_point_vector);
   return decoded_point_vector;
+}
+
+template <typename PointT>
+struct RadiusSearchContext {
+  const pcl::PointCloud<PointT>* input;
+  const PointT& point;
+  double radius_squared;
+  double threshold;
+  double px;
+  double py;
+  double pz;
+  Indices& k_indices;
+  std::vector<float>& k_sqr_distances;
+  uindex_t max_nn;
+};
+
+template <typename PointT, typename LeafNode, typename BranchNode>
+static void
+searchNeighborsWithinRadius(const RadiusSearchContext<PointT>& ctx,
+                            const BranchNode* cur_node,
+                            double min_x,
+                            double min_y,
+                            double min_z,
+                            double child_side_len)
+{
+  const double mid_x = min_x + child_side_len;
+  const double max_x = mid_x + child_side_len;
+  const double mid_y = min_y + child_side_len;
+  const double max_y = mid_y + child_side_len;
+  const double mid_z = min_z + child_side_len;
+  const double max_z = mid_z + child_side_len;
+
+  const double dx_mid = ctx.px - mid_x;
+  const double dx0 = std::max(0.0, std::max(min_x - ctx.px, dx_mid));
+  const double dx1 = std::max(0.0, std::max(-dx_mid, ctx.px - max_x));
+
+  const double dy_mid = ctx.py - mid_y;
+  const double dy0 = std::max(0.0, std::max(min_y - ctx.py, dy_mid));
+  const double dy1 = std::max(0.0, std::max(-dy_mid, ctx.py - max_y));
+
+  const double dz_mid = ctx.pz - mid_z;
+  const double dz0 = std::max(0.0, std::max(min_z - ctx.pz, dz_mid));
+  const double dz1 = std::max(0.0, std::max(-dz_mid, ctx.pz - max_z));
+
+  const double dx_sq[2] = {dx0 * dx0, dx1 * dx1};
+  const double dy_sq[2] = {dy0 * dy0, dy1 * dy1};
+  const double dz_sq[2] = {dz0 * dz0, dz1 * dz1};
+
+  unsigned int active_mask = 0u;
+  for (unsigned int ix = 0u; ix < 2u; ++ix) {
+    if (!(dx_sq[ix] < ctx.threshold))
+      continue;
+    for (unsigned int iy = 0u; iy < 2u; ++iy) {
+      const double dxy_sq = dx_sq[ix] + dy_sq[iy];
+      if (!(dxy_sq < ctx.threshold))
+        continue;
+      const unsigned int base_idx = (ix << 2) | (iy << 1);
+      if (dxy_sq + dz_sq[0] < ctx.threshold &&
+          cur_node->hasChild(static_cast<unsigned char>(base_idx)))
+        active_mask |= (1u << base_idx);
+      if (dxy_sq + dz_sq[1] < ctx.threshold &&
+          cur_node->hasChild(static_cast<unsigned char>(base_idx | 1u)))
+        active_mask |= (1u << (base_idx | 1u));
+    }
+  }
+
+  if (active_mask == 0u)
+    return;
+
+  for (unsigned char child_idx = 0u; active_mask != 0u;
+       ++child_idx, active_mask >>= 1) {
+    if ((active_mask & 1u) == 0u)
+      continue;
+
+    const OctreeNode* child_node = cur_node->getChildPtr(child_idx);
+    if (child_node->getNodeType() == BRANCH_NODE) {
+      // we have not reached maximum tree depth
+      searchNeighborsWithinRadius<PointT, LeafNode, BranchNode>(
+          ctx,
+          static_cast<const BranchNode*>(child_node),
+          (child_idx & 4u) ? (min_x + child_side_len) : min_x,
+          (child_idx & 2u) ? (min_y + child_side_len) : min_y,
+          (child_idx & 1u) ? (min_z + child_side_len) : min_z,
+          child_side_len * 0.5);
+      if (ctx.max_nn != 0 && ctx.k_indices.size() == ctx.max_nn)
+        return;
+    }
+    else {
+      // we reached leaf node level
+      const auto* child_leaf = static_cast<const LeafNode*>(child_node);
+      const auto& input = *ctx.input;
+
+      // Linearly iterate over all points in the leaf
+      for (const auto& index : getPointIndices(*(*child_leaf))) {
+        assert(static_cast<uindex_t>(index) < input.size());
+        const PointT& candidate_point = input[index];
+
+        // calculate point distance to search point
+        const float squared_dist =
+            (candidate_point.getVector3fMap() - ctx.point.getVector3fMap())
+                .squaredNorm();
+
+        // check if a match is found
+        if (squared_dist > ctx.radius_squared)
+          continue;
+
+        // add point to result vector
+        ctx.k_indices.push_back(index);
+        ctx.k_sqr_distances.push_back(squared_dist);
+
+        if (ctx.max_nn != 0 && ctx.k_indices.size() == ctx.max_nn)
+          return;
+      }
+    }
+  }
 }
 } // namespace detail
 
@@ -383,78 +499,31 @@ OctreePointCloudSearch<PointT, LeafContainerT, BranchContainerT>::
                                       std::vector<float>& k_sqr_distances,
                                       uindex_t max_nn) const
 {
-  // iterate over all children
-  for (unsigned char child_idx = 0; child_idx < 8; child_idx++) {
-    if (!this->branchHasChild(*node, child_idx))
-      continue;
+  if (tree_depth > this->octree_depth_)
+    return;
 
-    const OctreeNode* child_node;
-    child_node = this->getBranchChildPtr(*node, child_idx);
+  const double child_side_len =
+      this->resolution_ *
+      static_cast<double>(uindex_t{1} << (this->octree_depth_ - tree_depth));
+  const double parent_side_len = child_side_len * 2.0;
 
-    OctreeKey new_key;
-    float squared_dist;
-
-    // generate new key for current branch voxel
-    new_key.x = (key.x << 1) + (!!(child_idx & (1 << 2)));
-    new_key.y = (key.y << 1) + (!!(child_idx & (1 << 1)));
-    new_key.z = (key.z << 1) + (!!(child_idx & (1 << 0)));
-
-    // compute min distance between query point and any point in this child node, to
-    // decide whether we can skip it
-    Eigen::Vector3f min_pt, max_pt;
-    this->genVoxelBoundsFromOctreeKey(new_key, tree_depth, min_pt, max_pt);
-    squared_dist = 0.0f;
-    if (point.x < min_pt.x())
-      squared_dist += std::pow(point.x - min_pt.x(), 2);
-    else if (point.x > max_pt.x())
-      squared_dist += std::pow(point.x - max_pt.x(), 2);
-    if (point.y < min_pt.y())
-      squared_dist += std::pow(point.y - min_pt.y(), 2);
-    else if (point.y > max_pt.y())
-      squared_dist += std::pow(point.y - max_pt.y(), 2);
-    if (point.z < min_pt.z())
-      squared_dist += std::pow(point.z - min_pt.z(), 2);
-    else if (point.z > max_pt.z())
-      squared_dist += std::pow(point.z - max_pt.z(), 2);
-    if (squared_dist < (radiusSquared + this->epsilon_)) {
-      if (child_node->getNodeType() == BRANCH_NODE) {
-        // we have not reached maximum tree depth
-        getNeighborsWithinRadiusRecursive(point,
-                                          radiusSquared,
-                                          static_cast<const BranchNode*>(child_node),
-                                          new_key,
-                                          tree_depth + 1,
-                                          k_indices,
-                                          k_sqr_distances,
-                                          max_nn);
-        if (max_nn != 0 && k_indices.size() == max_nn)
-          return;
-      }
-      else {
-        // we reached leaf node level
-        const auto* child_leaf = static_cast<const LeafNode*>(child_node);
-
-        // Linearly iterate over all points in the leaf
-        for (const auto& index : detail::getPointIndices(*(*child_leaf))) {
-          const PointT& candidate_point = this->getPointByIndex(index);
-
-          // calculate point distance to search point
-          squared_dist = pointSquaredDist(candidate_point, point);
-
-          // check if a match is found
-          if (squared_dist > radiusSquared)
-            continue;
-
-          // add point to result vector
-          k_indices.push_back(index);
-          k_sqr_distances.push_back(squared_dist);
-
-          if (max_nn != 0 && k_indices.size() == max_nn)
-            return;
-        }
-      }
-    }
-  }
+  const detail::RadiusSearchContext<PointT> ctx{this->input_.get(),
+                                                point,
+                                                radiusSquared,
+                                                radiusSquared + this->epsilon_,
+                                                static_cast<double>(point.x),
+                                                static_cast<double>(point.y),
+                                                static_cast<double>(point.z),
+                                                k_indices,
+                                                k_sqr_distances,
+                                                max_nn};
+  detail::searchNeighborsWithinRadius<PointT, LeafNode, BranchNode>(
+      ctx,
+      node,
+      static_cast<double>(key.x) * parent_side_len + this->min_x_,
+      static_cast<double>(key.y) * parent_side_len + this->min_y_,
+      static_cast<double>(key.z) * parent_side_len + this->min_z_,
+      child_side_len);
 }
 
 template <typename PointT, typename LeafContainerT, typename BranchContainerT>
