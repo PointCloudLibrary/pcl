@@ -710,11 +710,75 @@ TEST(PCL, fromPCLPointCloud2BoundsCheck)
     EXPECT_EQ(cloud[1].z, 6.0f);
   }
 
+  // Fast path row-by-row copy with FieldCaster must keep msg_data at base address
+  {
+    pcl::PCLPointCloud2 msg;
+    msg.width = 2;
+    msg.height = 2;
+    msg.point_step = static_cast<pcl::uindex_t>(sizeof(pcl::MomentInvariants));
+    msg.row_step = msg.width * msg.point_step + 4;
+    msg.fields.resize(3);
+    msg.fields[0].name = "j1";
+    msg.fields[0].offset = 0;
+    msg.fields[0].datatype = pcl::PCLPointField::FLOAT32;
+    msg.fields[0].count = 1;
+    msg.fields[1].name = "j2";
+    msg.fields[1].offset = 4;
+    msg.fields[1].datatype = pcl::PCLPointField::INT32;
+    msg.fields[1].count = 1;
+    msg.fields[2].name = "j3";
+    msg.fields[2].offset = 8;
+    msg.fields[2].datatype = pcl::PCLPointField::FLOAT32;
+    msg.fields[2].count = 1;
+    // Exact minimum valid buffer without trailing padding on the last row
+    msg.data.resize(msg.row_step + msg.width * msg.point_step, 0);
+
+    for (std::size_t r = 0; r < 2; ++r)
+    {
+      for (std::size_t c = 0; c < 2; ++c)
+      {
+        std::uint8_t* ptr = msg.data.data() + r * msg.row_step + c * msg.point_step;
+        const float j1 = static_cast<float>(r * 10 + c + 1);
+        const std::int32_t j2 = static_cast<std::int32_t>(r * 100 + c * 10 + 7);
+        const float j3 = static_cast<float>(r * 10 + c + 0.5f);
+        std::memcpy(ptr + 0, &j1, sizeof(j1));
+        std::memcpy(ptr + 4, &j2, sizeof(j2));
+        std::memcpy(ptr + 8, &j3, sizeof(j3));
+      }
+    }
+
+    pcl::PointCloud<pcl::MomentInvariants> cloud;
+    pcl::fromPCLPointCloud2(msg, cloud);
+    ASSERT_EQ(cloud.size(), 4u);
+    EXPECT_EQ(cloud.width, 2u);
+    EXPECT_EQ(cloud.height, 2u);
+    for (std::size_t r = 0; r < 2; ++r)
+    {
+      for (std::size_t c = 0; c < 2; ++c)
+      {
+        const auto& pt = cloud[r * 2 + c];
+        EXPECT_FLOAT_EQ(pt.j1, static_cast<float>(r * 10 + c + 1));
+        EXPECT_FLOAT_EQ(pt.j2, static_cast<float>(r * 100 + c * 10 + 7));
+        EXPECT_FLOAT_EQ(pt.j3, static_cast<float>(r * 10 + c + 0.5f));
+      }
+    }
+  }
+
   // Overflowing width * height must be rejected without allocating
   {
     const auto msg = make_xyz_msg(0x10001u, 0x10000u, 16, 16, 32);
     pcl::PointCloud<pcl::PointXYZ> cloud;
     pcl::fromPCLPointCloud2(msg, cloud);
+    EXPECT_TRUE(cloud.empty());
+
+    // Zero-stride overflowing dimensions and direct 4-arg overload must also reject
+    const auto zero_stride_msg = make_xyz_msg(0x10001u, 0x10000u, 0, 0, 16);
+    pcl::fromPCLPointCloud2(zero_stride_msg, cloud);
+    EXPECT_TRUE(cloud.empty());
+
+    pcl::MsgFieldMap field_map;
+    pcl::createMapping<pcl::PointXYZ>(zero_stride_msg.fields, field_map);
+    pcl::fromPCLPointCloud2(zero_stride_msg, cloud, field_map, zero_stride_msg.data.data());
     EXPECT_TRUE(cloud.empty());
   }
 }

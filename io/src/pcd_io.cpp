@@ -51,6 +51,7 @@
 #include <pcl/console/time.h>
 
 #include <cstring>
+#include <cstdint>
 #include <cerrno>
 #include <limits>
 
@@ -1176,7 +1177,12 @@ pcl::PCDWriter::writeASCII (const std::string &file_name, const pcl::PCLPointClo
 
   const std::size_t width = cloud.width;
   const std::size_t height = cloud.height;
-  if (height > 0 && width > static_cast<std::size_t> (std::numeric_limits<pcl::index_t>::max ()) / height)
+  constexpr std::size_t max_nr_points =
+    (static_cast<std::uintmax_t> (std::numeric_limits<pcl::index_t>::max ()) >
+     static_cast<std::uintmax_t> (std::numeric_limits<std::size_t>::max ()))
+    ? std::numeric_limits<std::size_t>::max ()
+    : static_cast<std::size_t> (std::numeric_limits<pcl::index_t>::max ());
+  if (height > 0 && width > max_nr_points / height)
   {
     PCL_ERROR ("[pcl::PCDWriter::writeASCII] Number of points (%zu x %zu) overflows index_t!\n", width, height);
     return (-1);
@@ -1195,10 +1201,15 @@ pcl::PCDWriter::writeASCII (const std::string &file_name, const pcl::PCLPointClo
       PCL_ERROR ("[pcl::PCDWriter::writeASCII] Computed point size (%zu) overflows int!\n", point_size_sz);
       return (-1);
     }
-    if (point_size_sz > 0 &&
-        nr_points > static_cast<std::size_t> (std::numeric_limits<pcl::index_t>::max ()) / point_size_sz)
+    using offset_t = decltype (pcl::index_t{} * int{});
+    constexpr std::size_t max_offset =
+      (static_cast<std::uintmax_t> (std::numeric_limits<offset_t>::max ()) >
+       static_cast<std::uintmax_t> (std::numeric_limits<std::size_t>::max ()))
+      ? std::numeric_limits<std::size_t>::max ()
+      : static_cast<std::size_t> (std::numeric_limits<offset_t>::max ());
+    if (point_size_sz > 0 && nr_points > max_offset / point_size_sz)
     {
-      PCL_ERROR ("[pcl::PCDWriter::writeASCII] Data size for %zu points of size %zu overflows index_t!\n",
+      PCL_ERROR ("[pcl::PCDWriter::writeASCII] Data size for %zu points of size %zu overflows point offset arithmetic!\n",
                  nr_points, point_size_sz);
       return (-1);
     }
