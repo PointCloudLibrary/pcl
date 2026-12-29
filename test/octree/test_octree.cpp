@@ -1499,6 +1499,30 @@ TEST (PCL, Octree_Pointcloud_Radius_Search_Voxel_Boundary)
   EXPECT_EQ (0.0f, distances.front ());
 }
 
+TEST (PCL, Octree_Pointcloud_Radius_Search_Voxel_Distance_Overflow)
+{
+  PointCloud<PointXYZ>::Ptr cloud (new PointCloud<PointXYZ> ());
+  cloud->push_back (PointXYZ (0.0f, 0.0f, 0.0f));
+  OctreePointCloudSearch<PointXYZ> octree (1e-160);
+  octree.setInputCloud (cloud);
+  constexpr double e = std::numeric_limits<float>::epsilon ();
+  octree.defineBoundingBox (0.0, 0.0, 0.0, e, e, e);
+  octree.addPointsFromInputCloud ();
+  ASSERT_EQ (1u, octree.getTreeDepth ());
+
+  // Both squared distances overflow in voxel units. The leaf must decide.
+  Indices indices;
+  std::vector<float> distances;
+  const PointXYZ near_query (1.0f, 0.0f, 0.0f);
+  const PointXYZ far_query (3.0f, 0.0f, 0.0f);
+  EXPECT_EQ (1u, octree.radiusSearch (near_query, 2.0, indices, distances));
+  EXPECT_EQ (Indices{0}, indices);
+  EXPECT_EQ (std::vector<float>{1.0f}, distances);
+  EXPECT_EQ (0u, octree.radiusSearch (far_query, 2.0, indices, distances));
+  EXPECT_TRUE (indices.empty ());
+  EXPECT_TRUE (distances.empty ());
+}
+
 TEST (PCL, Octree_Pointcloud_Radius_Search_Expanded_Bounds)
 {
   PointCloud<PointXYZ>::Ptr cloud (new PointCloud<PointXYZ> ());

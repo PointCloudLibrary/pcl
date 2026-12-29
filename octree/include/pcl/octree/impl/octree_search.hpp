@@ -128,19 +128,21 @@ searchNeighborsWithinRadius(const RadiusSearchContext<PointT>& ctx,
   const double dy_sq[2] = {dy0 * dy0, dy1 * dy1};
   const double dz_sq[2] = {dz0 * dz0, dz1 * dz1};
 
+  // The squared box distance and threshold can both overflow to infinity in
+  // voxel units. Keep ties so the leaf can decide in world coordinates.
   unsigned int active_mask = 0u;
   for (unsigned int ix = 0u; ix < 2u; ++ix) {
-    if (!(dx_sq[ix] < ctx.threshold))
+    if (!(dx_sq[ix] <= ctx.threshold))
       continue;
     for (unsigned int iy = 0u; iy < 2u; ++iy) {
       const double dxy_sq = dx_sq[ix] + dy_sq[iy];
-      if (!(dxy_sq < ctx.threshold))
+      if (!(dxy_sq <= ctx.threshold))
         continue;
       const unsigned int base_idx = (ix << 2) | (iy << 1);
-      if (dxy_sq + dz_sq[0] < ctx.threshold &&
+      if (dxy_sq + dz_sq[0] <= ctx.threshold &&
           cur_node->hasChild(static_cast<unsigned char>(base_idx)))
         active_mask |= (1u << base_idx);
-      if (dxy_sq + dz_sq[1] < ctx.threshold &&
+      if (dxy_sq + dz_sq[1] <= ctx.threshold &&
           cur_node->hasChild(static_cast<unsigned char>(base_idx | 1u)))
         active_mask |= (1u << (base_idx | 1u));
     }
