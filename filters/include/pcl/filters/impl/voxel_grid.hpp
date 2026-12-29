@@ -77,9 +77,11 @@ pcl::getMinMax3D (const pcl::PCLPointCloud2ConstPtr &cloud, int x_idx, int y_idx
   // If dense, no need to check for NaNs
   if (cloud->is_dense)
   {
+    #if defined(_OPENMP) && _OPENMP >= 201107
     #pragma omp parallel for \
     reduction(min: min_x, min_y, min_z) \
     reduction(max: max_x, max_y, max_z)
+    #endif
     for (std::size_t i = 0; i < nr_points; ++i)
     {
       T x, y, z;
@@ -97,9 +99,11 @@ pcl::getMinMax3D (const pcl::PCLPointCloud2ConstPtr &cloud, int x_idx, int y_idx
   }
   else
   {
+    #if defined(_OPENMP) && _OPENMP >= 201107
     #pragma omp parallel for \
     reduction(min: min_x, min_y, min_z) \
     reduction(max: max_x, max_y, max_z)
+    #endif
     for (std::size_t i = 0; i < nr_points; ++i)
     {
       T x, y, z;
@@ -774,7 +778,7 @@ pcl::VoxelGrid<PointT>::applyFilter (PointCloud &output)
 
   // Second pass: sort the index_vector vector using value representing target cell as index
   // in effect all points belonging to the same output cell will be next to each other
-  #ifdef _OPENMP
+  #if defined(_OPENMP) && _OPENMP >= 200805
   if (num_threads_ > 1) {
     struct MergeSortOMP
     {
