@@ -195,6 +195,43 @@ TEST (PCL, KdTree_multipointKnnSearch)
   }
 }
 
+TEST (PCL, KdTree_multipointRadiusSearch)
+{
+  pcl::search::KdTree<PointXYZ> kdtree;
+  kdtree.setInputCloud (cloud.makeShared ());
+#ifdef _OPENMP
+  kdtree.setNumberOfThreads (4);
+#endif
+
+  // Exercise both full-cloud and out-of-order subset queries, including repeats.
+  pcl::Indices subset;
+  for (std::size_t i = 0; i < cloud.size (); i += 2)
+    subset.push_back (static_cast<index_t> (cloud.size () - 1 - i));
+  subset.push_back (subset.front ());
+
+  std::vector<Indices> neighbors;
+  std::vector<std::vector<float>> distances;
+  const auto check = [&](const Indices& queries, unsigned int max_nn) {
+    constexpr double radius = 0.21;
+    kdtree.radiusSearch (cloud, queries, radius, neighbors, distances, max_nn);
+    const auto count = queries.empty () ? cloud.size () : queries.size ();
+    ASSERT_EQ (neighbors.size (), count);
+    ASSERT_EQ (distances.size (), count);
+    for (std::size_t i = 0; i < count; ++i)
+    {
+      const auto& query = cloud[queries.empty () ? i : queries[i]];
+      Indices expected;
+      std::vector<float> expected_distances;
+      kdtree.radiusSearch (query, radius, expected, expected_distances, max_nn);
+      EXPECT_EQ (neighbors[i], expected);
+      EXPECT_EQ (distances[i], expected_distances);
+    }
+  };
+  check ({}, 0);
+  check (subset, 7);
+  check ({2, 0, 2}, 0);
+}
+
 int
 main (int argc, char** argv)
 {
