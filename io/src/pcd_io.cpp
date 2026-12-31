@@ -1187,17 +1187,22 @@ pcl::PCDWriter::writeASCII (const std::string &file_name, const pcl::PCLPointClo
   }
   const std::size_t width = cloud.width;
   const std::size_t height = cloud.height;
-  constexpr std::size_t max_nr_points =
+  if (height > 0 && width > std::numeric_limits<std::size_t>::max () / height)
+  {
+    PCL_ERROR ("[pcl::PCDWriter::writeASCII] Number of points (%zu x %zu) overflows size_t!\n", width, height);
+    return (-1);
+  }
+  const std::size_t nr_points = width * height;
+  constexpr std::size_t max_point_index =
     (static_cast<std::uintmax_t> (std::numeric_limits<pcl::index_t>::max ()) >
      static_cast<std::uintmax_t> (std::numeric_limits<std::size_t>::max ()))
     ? std::numeric_limits<std::size_t>::max ()
     : static_cast<std::size_t> (std::numeric_limits<pcl::index_t>::max ());
-  if (height > 0 && width > max_nr_points / height)
+  if (nr_points > 0 && (nr_points - 1) > max_point_index)
   {
-    PCL_ERROR ("[pcl::PCDWriter::writeASCII] Number of points (%zu x %zu) overflows index_t!\n", width, height);
+    PCL_ERROR ("[pcl::PCDWriter::writeASCII] Maximum point index for %zu points overflows index_t!\n", nr_points);
     return (-1);
   }
-  const std::size_t nr_points = width * height;
   if (nr_points > 0 && cloud.data.empty ())
   {
     PCL_ERROR ("[pcl::PCDWriter::writeASCII] Input point cloud has %zu points but no data!\n", nr_points);

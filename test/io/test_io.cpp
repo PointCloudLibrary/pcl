@@ -2444,6 +2444,39 @@ TEST (PCL, PCDWriterWriteASCIIBoundsCheck)
     EXPECT_FLOAT_EQ (loaded.at<float> (1, 0), v1);
     remove (file_name);
   }
+
+  // Boundary counts around int16_t::max() (valid indices 0..32767 for 32768 points)
+  for (const pcl::uindex_t n : {32767u, 32768u})
+  {
+    auto cloud = make_cloud (n, 1, 1, 0, 1, n);
+    cloud.fields[0].datatype = pcl::PCLPointField::INT8;
+    cloud.data[0] = 42u;
+    cloud.data[n - 1] = static_cast<std::uint8_t> (static_cast<std::int8_t> (-17));
+    ASSERT_EQ (writer.writeASCII (file_name, cloud), 0);
+
+    pcl::PCLPointCloud2 loaded;
+    ASSERT_EQ (loadPCDFile (file_name, loaded), 0);
+    ASSERT_EQ (static_cast<std::size_t> (loaded.width) * loaded.height, n);
+    ASSERT_EQ (loaded.data.size (), n);
+    EXPECT_EQ (static_cast<std::int8_t> (loaded.data[0]), 42);
+    EXPECT_EQ (static_cast<std::int8_t> (loaded.data[n - 1]), -17);
+    remove (file_name);
+  }
+
+  // Count exceeding max index_t + 1 is rejected without allocating full data
+  if constexpr (static_cast<std::uintmax_t> (std::numeric_limits<pcl::index_t>::max ()) <
+                static_cast<std::uintmax_t> (std::numeric_limits<std::size_t>::max ()))
+  {
+    constexpr std::uintmax_t max_count =
+      static_cast<std::uintmax_t> (std::numeric_limits<pcl::index_t>::max ()) + 1u;
+    constexpr std::uintmax_t max_uindex =
+      static_cast<std::uintmax_t> (std::numeric_limits<pcl::uindex_t>::max ());
+    static_assert (max_count < max_uindex);
+    const auto width = static_cast<pcl::uindex_t> (max_count + 1u);
+    const auto cloud = make_cloud (width, 1, 1, 0, 1, 1);
+    EXPECT_EQ (writer.writeASCII (file_name, cloud), -1);
+    EXPECT_FALSE (std::ifstream (file_name).good ());
+  }
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////
