@@ -461,6 +461,24 @@ TEST (toPCLPointCloud2NoPadding, PointXYZI)
   }
 }
 
+TEST (toPCLPointCloud2NoPadding, EmptyCloud)
+{
+  const pcl::PointCloud<pcl::PointXYZI> cloud;
+  pcl::PCLPointCloud2 msg;
+  pcl::toPCLPointCloud2(cloud, msg, false);
+  EXPECT_EQ (msg.height, 1);
+  EXPECT_EQ (msg.width, 0);
+  EXPECT_TRUE (msg.data.empty ());
+  // The layout should be the same as for a non-empty cloud without padding
+  ASSERT_EQ (msg.fields.size (), 4);
+  EXPECT_EQ (msg.fields[0].offset, 0);
+  EXPECT_EQ (msg.fields[1].offset, 4);
+  EXPECT_EQ (msg.fields[2].offset, 8);
+  EXPECT_EQ (msg.fields[3].offset, 12);
+  EXPECT_EQ (msg.point_step, 16);
+  EXPECT_EQ (msg.row_step, 0);
+}
+
 TEST(PCL, fromPCLPointCloud2CastingXYZI)
 {
   // test fromPCLPointCloud2, but in PCLPointCloud2 the fields have different types than in PointXYZI
