@@ -181,7 +181,8 @@ pcl::search::Search<PointT>::radiusSearch (
   // for a small subset, while amortizing scheduling overhead on large clouds.
   [[maybe_unused]] const auto chunk_size = std::clamp<std::size_t> (nr_queries / num_threads_ / 4, 1, 256);
   #pragma omp parallel for num_threads(num_threads_) default(none) \
-    shared(cloud, indices, radius, k_indices, k_sqr_distances, max_nn, all_points, nr_queries, chunk_size) \
+    shared(cloud, indices, radius, k_indices, k_sqr_distances, max_nn) \
+    firstprivate(all_points, nr_queries, chunk_size) \
     schedule(dynamic, chunk_size)
   for (std::ptrdiff_t i = 0; i < static_cast<std::ptrdiff_t> (nr_queries); ++i)
   {
