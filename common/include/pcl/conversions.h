@@ -406,8 +406,8 @@ namespace pcl
         point_size += field_sizes[i];
       }
       msg.data.resize (point_size * cloud.size());
-      std::uint8_t* msg_data = &msg.data[0];
-      const std::uint8_t* cloud_data=reinterpret_cast<const std::uint8_t*>(&cloud[0]);
+      std::uint8_t* msg_data = msg.data.data();
+      const std::uint8_t* cloud_data=reinterpret_cast<const std::uint8_t*>(cloud.data());
       const std::uint8_t* end = cloud_data + sizeof (PointT) * cloud.size ();
       pcl::detail::FieldCopier<PointT> copier(msg_data, cloud_data); // copier takes msg_data and cloud_data as references, so the two are shared
       for (; cloud_data<end; cloud_data+=sizeof(PointT)) {
