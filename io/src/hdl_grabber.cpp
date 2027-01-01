@@ -36,6 +36,7 @@
  *
  */
 
+#include <cstdlib>
 #include <thread>
 
 #include <pcl/console/print.h>
@@ -147,9 +148,8 @@ pcl::HDLGrabber::initialize (const std::string& correctionsFile)
 
   for (auto &laser_correction : laser_corrections_)
   {
-    HDLLaserCorrection correction = laser_correction;
-    laser_correction.sinVertOffsetCorrection = correction.verticalOffsetCorrection * correction.sinVertCorrection;
-    laser_correction.cosVertOffsetCorrection = correction.verticalOffsetCorrection * correction.cosVertCorrection;
+    laser_correction.sinVertOffsetCorrection = laser_correction.verticalOffsetCorrection * laser_correction.sinVertCorrection;
+    laser_correction.cosVertOffsetCorrection = laser_correction.verticalOffsetCorrection * laser_correction.cosVertCorrection;
   }
   sweep_xyz_signal_ = createSignal<sig_cb_velodyne_hdl_sweep_point_cloud_xyz> ();
   sweep_xyzrgba_signal_ = createSignal<sig_cb_velodyne_hdl_sweep_point_cloud_xyzrgba> ();
@@ -220,13 +220,18 @@ pcl::HDLGrabber::loadCorrectionsFile (const std::string& correctionsFile)
         if (px.first == "px")
         {
           const auto& calibration_data = px.second;
-          std::int32_t index = -1;
+          long index = -1;
+          bool has_index = false;
           double azimuth = 0, vert_correction = 0, dist_correction = 0, vert_offset_correction = 0, horiz_offset_correction = 0;
 
           for (const auto& item : calibration_data)
           {
             if (item.first == "id_")
-              index = atoi (item.second.data ().c_str ());
+            {
+              // read into a long, so that an id too large for an int cannot wrap into the valid range
+              index = std::strtol (item.second.data ().c_str (), nullptr, 10);
+              has_index = true;
+            }
             if (item.first == "rotCorrection_")
               azimuth = atof (item.second.data ().c_str ());
             if (item.first == "vertCorrection_")
@@ -238,17 +243,24 @@ pcl::HDLGrabber::loadCorrectionsFile (const std::string& correctionsFile)
             if (item.first == "horizOffsetCorrection_")
               horiz_offset_correction = atof (item.second.data ().c_str ());
           }
-          if (index != -1)
+          // an entry without an id_ is not a correction for any laser
+          if (!has_index)
+            continue;
+          if (index < 0 || index >= HDL_MAX_NUM_LASERS)
           {
-            laser_corrections_[index].azimuthCorrection = azimuth;
-            laser_corrections_[index].verticalCorrection = vert_correction;
-            laser_corrections_[index].distanceCorrection = dist_correction / 100.0;
-            laser_corrections_[index].verticalOffsetCorrection = vert_offset_correction / 100.0;
-            laser_corrections_[index].horizontalOffsetCorrection = horiz_offset_correction / 100.0;
-
-            laser_corrections_[index].cosVertCorrection = std::cos (HDL_Grabber_toRadians(laser_corrections_[index].verticalCorrection));
-            laser_corrections_[index].sinVertCorrection = std::sin (HDL_Grabber_toRadians(laser_corrections_[index].verticalCorrection));
+            PCL_WARN ("[pcl::HDLGrabber::loadCorrectionsFile] Ignoring correction for invalid laser id %ld in %s\n",
+                      index, correctionsFile.c_str ());
+            continue;
           }
+
+          laser_corrections_[index].azimuthCorrection = azimuth;
+          laser_corrections_[index].verticalCorrection = vert_correction;
+          laser_corrections_[index].distanceCorrection = dist_correction / 100.0;
+          laser_corrections_[index].verticalOffsetCorrection = vert_offset_correction / 100.0;
+          laser_corrections_[index].horizontalOffsetCorrection = horiz_offset_correction / 100.0;
+
+          laser_corrections_[index].cosVertCorrection = std::cos (HDL_Grabber_toRadians(laser_corrections_[index].verticalCorrection));
+          laser_corrections_[index].sinVertCorrection = std::sin (HDL_Grabber_toRadians(laser_corrections_[index].verticalCorrection));
         }
       }
     }
