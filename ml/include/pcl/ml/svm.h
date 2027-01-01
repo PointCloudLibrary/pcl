@@ -38,6 +38,8 @@
 
 #pragma once
 
+#include <pcl/pcl_exports.h> // for PCL_EXPORTS
+
 #define LIBSVM_VERSION 311
 
 #ifdef __cplusplus
@@ -133,7 +135,7 @@ svm_cross_validation(const struct svm_problem* prob,
 int
 svm_save_model(const char* model_file_name, const struct svm_model* model);
 
-struct svm_model*
+PCL_EXPORTS struct svm_model*
 svm_load_model(const char* model_file_name);
 
 int
