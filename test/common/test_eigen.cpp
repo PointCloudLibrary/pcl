@@ -39,7 +39,10 @@
 
 #include <pcl/test/gtest.h>
 
+#include <cstdint>
 #include <random>
+#include <sstream>
+#include <string>
 
 #include <pcl/point_types.h>
 #include <pcl/common/eigen.h>
@@ -1160,6 +1163,54 @@ TEST (PCL, getTranslationAndEulerAngles)
   EXPECT_NEAR (rx, rot_x, 1e-4);
   EXPECT_NEAR (ry, rot_y, 1e-4);
   EXPECT_NEAR (rz, rot_z, 1e-4);
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+TEST (PCL, LoadBinaryMatrixSize)
+{
+  // Serialized form of a rows x cols matrix of consecutive floats, as saveBinary writes it.
+  const auto blob = [] (const std::uint32_t rows, const std::uint32_t cols)
+  {
+    std::string data;
+    data.append (reinterpret_cast<const char*> (&rows), sizeof (rows));
+    data.append (reinterpret_cast<const char*> (&cols), sizeof (cols));
+    for (std::uint32_t i = 0; i < rows * cols; ++i)
+    {
+      const float value = 1.0f + static_cast<float> (i);
+      data.append (reinterpret_cast<const char*> (&value), sizeof (value));
+    }
+    return data;
+  };
+
+  // A fixed-size destination cannot be resized, so dimensions it does not have are rejected.
+  Eigen::Vector3f vector = Eigen::Vector3f::Zero ();
+  std::istringstream too_many_rows (blob (64, 1));
+  pcl::loadBinary (vector.matrix (), too_many_rows);
+  EXPECT_TRUE (too_many_rows.fail ());
+  EXPECT_TRUE (vector.isZero ());
+
+  Eigen::Matrix4f matrix = Eigen::Matrix4f::Zero ();
+  std::istringstream too_many_cols (blob (4, 64));
+  pcl::loadBinary (matrix.matrix (), too_many_cols);
+  EXPECT_TRUE (too_many_cols.fail ());
+  EXPECT_TRUE (matrix.isZero ());
+
+  // Matching dimensions and resizable destinations keep working.
+  std::istringstream matching (blob (3, 1));
+  pcl::loadBinary (vector.matrix (), matching);
+  EXPECT_FALSE (matching.fail ());
+  for (Eigen::Index i = 0; i < vector.size (); ++i)
+    EXPECT_EQ (vector[i], 1.0f + static_cast<float> (i));
+
+  Eigen::MatrixXf dynamic;
+  std::istringstream resizable (blob (2, 3));
+  pcl::loadBinary (dynamic.matrix (), resizable);
+  EXPECT_FALSE (resizable.fail ());
+  ASSERT_EQ (dynamic.rows (), 2);
+  ASSERT_EQ (dynamic.cols (), 3);
+  for (Eigen::Index i = 0; i < dynamic.rows (); ++i)
+    for (Eigen::Index j = 0; j < dynamic.cols (); ++j)
+      EXPECT_EQ (dynamic (i, j), 1.0f + static_cast<float> (i * dynamic.cols () + j));
 }
 
 /* ---[ */

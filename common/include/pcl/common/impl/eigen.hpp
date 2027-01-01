@@ -649,11 +649,28 @@ loadBinary (Eigen::MatrixBase<Derived> const & matrix_, std::istream& file)
 {
   Eigen::MatrixBase<Derived> &matrix = const_cast<Eigen::MatrixBase<Derived> &> (matrix_);
 
-  std::uint32_t rows, cols;
+  std::uint32_t rows = 0, cols = 0;
   file.read (reinterpret_cast<char*> (&rows), sizeof (rows));
   file.read (reinterpret_cast<char*> (&cols), sizeof (cols));
+  if (!file)
+    return;
+
   if (matrix.rows () != static_cast<int>(rows) || matrix.cols () != static_cast<int>(cols))
+  {
+    // resize () leaves a fixed-size matrix at its compile time size, so the loop
+    // below would write the stream contents past the end of the matrix.
+    constexpr int fixed_rows = Eigen::MatrixBase<Derived>::RowsAtCompileTime;
+    constexpr int fixed_cols = Eigen::MatrixBase<Derived>::ColsAtCompileTime;
+    if ((fixed_rows != Eigen::Dynamic && fixed_rows != static_cast<int> (rows)) ||
+        (fixed_cols != Eigen::Dynamic && fixed_cols != static_cast<int> (cols)))
+    {
+      PCL_ERROR ("[pcl::loadBinary] Stream holds a %ux%u matrix, which does not fit the %dx%d destination!\n",
+                 rows, cols, static_cast<int> (matrix.rows ()), static_cast<int> (matrix.cols ()));
+      file.setstate (std::ios::failbit);
+      return;
+    }
     matrix.derived().resize(rows, cols);
+  }
 
   for (std::uint32_t i = 0; i < rows; ++i)
     for (std::uint32_t j = 0; j < cols; ++j)
