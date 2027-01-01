@@ -40,6 +40,8 @@
 
 #include <pcl/search/search.h>
 
+#include <algorithm>
+
 ///////////////////////////////////////////////////////////////////////////////////////////
 template <typename PointT>
 pcl::search::Search<PointT>::Search (const std::string& name, bool sorted)
@@ -170,21 +172,22 @@ pcl::search::Search<PointT>::radiusSearch (
     std::vector< std::vector<float> > &k_sqr_distances,
     unsigned int max_nn) const
 {
-  if (indices.empty ())
+  const bool all_points = indices.empty ();
+  const auto nr_queries = all_points ? cloud.size () : indices.size ();
+  k_indices.resize (nr_queries);
+  k_sqr_distances.resize (nr_queries);
+
+  // Query cost varies with local density. Keep several chunks per thread even
+  // for a small subset, while amortizing scheduling overhead on large clouds.
+  [[maybe_unused]] const auto chunk_size = std::clamp<std::size_t> (nr_queries / num_threads_ / 4, 1, 256);
+  #pragma omp parallel for num_threads(num_threads_) default(none) \
+    shared(cloud, indices, radius, k_indices, k_sqr_distances, max_nn) \
+    firstprivate(all_points, nr_queries, chunk_size) \
+    schedule(dynamic, chunk_size)
+  for (std::ptrdiff_t i = 0; i < static_cast<std::ptrdiff_t> (nr_queries); ++i)
   {
-    k_indices.resize (cloud.size ());
-    k_sqr_distances.resize (cloud.size ());
-    #pragma omp parallel for num_threads(num_threads_) default(none) shared(cloud, radius, k_indices, k_sqr_distances, max_nn)
-    for (std::ptrdiff_t i = 0; i < static_cast<std::ptrdiff_t>(cloud.size ()); i++)
-      radiusSearch (cloud, static_cast<index_t> (i), radius,k_indices[i], k_sqr_distances[i], max_nn);
-  }
-  else
-  {
-    k_indices.resize (indices.size ());
-    k_sqr_distances.resize (indices.size ());
-    #pragma omp parallel for num_threads(num_threads_) default(none) shared(cloud, indices, radius, k_indices, k_sqr_distances, max_nn)
-    for (std::ptrdiff_t i = 0; i < static_cast<std::ptrdiff_t>(indices.size ()); i++)
-      radiusSearch (cloud,indices[i],radius,k_indices[i],k_sqr_distances[i], max_nn);
+    const auto query_index = all_points ? static_cast<index_t> (i) : indices[i];
+    radiusSearch (cloud, query_index, radius, k_indices[i], k_sqr_distances[i], max_nn);
   }
 }
 
