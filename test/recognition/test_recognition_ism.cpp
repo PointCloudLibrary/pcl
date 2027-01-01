@@ -109,6 +109,39 @@ TEST (ISM, TrainWithWrongParameters)
   EXPECT_EQ (curr_number_of_clusters, prev_number_of_clusters);
 }
 
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+TEST (ISM, ModelCopyKeepsClusterCenters)
+{
+  pcl::features::ISMModel model;
+  model.number_of_classes_ = 1;
+  model.number_of_visual_words_ = 2;
+  model.number_of_clusters_ = 3;
+  model.descriptors_dimension_ = 8;
+
+  model.statistical_weights_.assign (model.number_of_classes_, std::vector<float> (model.number_of_clusters_, 0.25f));
+  model.learned_weights_.assign (model.number_of_visual_words_, 0.5f);
+  model.classes_.assign (model.number_of_visual_words_, 0u);
+  model.sigmas_.assign (model.number_of_classes_, 1.0f);
+  model.directions_to_center_.setZero (model.number_of_visual_words_, 3);
+
+  model.clusters_centers_.resize (model.number_of_clusters_, model.descriptors_dimension_);
+  for (unsigned int i_cluster = 0; i_cluster < model.number_of_clusters_; i_cluster++)
+    for (unsigned int i_dim = 0; i_dim < model.descriptors_dimension_; i_dim++)
+      model.clusters_centers_ (i_cluster, i_dim) = static_cast<float> (i_cluster * model.descriptors_dimension_ + i_dim);
+
+  // A copy has to hold every descriptor dimension, not just the first three.
+  pcl::features::ISMModel copied (model);
+  ASSERT_EQ (copied.clusters_centers_.rows (), model.clusters_centers_.rows ());
+  ASSERT_EQ (copied.clusters_centers_.cols (), model.clusters_centers_.cols ());
+  EXPECT_EQ ((copied.clusters_centers_ - model.clusters_centers_).cwiseAbs ().maxCoeff (), 0.0f);
+
+  pcl::features::ISMModel assigned;
+  assigned = model;
+  ASSERT_EQ (assigned.clusters_centers_.rows (), model.clusters_centers_.rows ());
+  ASSERT_EQ (assigned.clusters_centers_.cols (), model.clusters_centers_.cols ());
+  EXPECT_EQ ((assigned.clusters_centers_ - model.clusters_centers_).cwiseAbs ().maxCoeff (), 0.0f);
+}
+
 /* ---[ */
 int
 main (int argc, char** argv)

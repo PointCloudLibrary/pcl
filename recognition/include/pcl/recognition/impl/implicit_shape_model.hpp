@@ -325,7 +325,7 @@ pcl::features::ISMModel::ISMModel (ISMModel const & copy)
     for (unsigned int i_dim = 0; i_dim < 3; i_dim++)
       this->directions_to_center_ (i_visual_word, i_dim) = copy.directions_to_center_ (i_visual_word, i_dim);
 
-  this->clusters_centers_.resize (this->number_of_clusters_, 3);
+  this->clusters_centers_.resize (this->number_of_clusters_, this->descriptors_dimension_);
   for (unsigned int i_cluster = 0; i_cluster < this->number_of_clusters_; i_cluster++)
     for (unsigned int i_dim = 0; i_dim < this->descriptors_dimension_; i_dim++)
       this->clusters_centers_ (i_cluster, i_dim) = copy.clusters_centers_ (i_cluster, i_dim);
@@ -517,7 +517,7 @@ pcl::features::ISMModel::operator = (const pcl::features::ISMModel& other)
       for (unsigned int i_dim = 0; i_dim < 3; i_dim++)
         this->directions_to_center_ (i_visual_word, i_dim) = other.directions_to_center_ (i_visual_word, i_dim);
 
-    this->clusters_centers_.resize (this->number_of_clusters_, 3);
+    this->clusters_centers_.resize (this->number_of_clusters_, this->descriptors_dimension_);
     for (unsigned int i_cluster = 0; i_cluster < this->number_of_clusters_; i_cluster++)
       for (unsigned int i_dim = 0; i_dim < this->descriptors_dimension_; i_dim++)
         this->clusters_centers_ (i_cluster, i_dim) = other.clusters_centers_ (i_cluster, i_dim);
