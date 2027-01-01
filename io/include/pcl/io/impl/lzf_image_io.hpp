@@ -444,6 +444,12 @@ LZFBayer8ImageReader::read (
     return (false);
   }
 
+  if (getWidth () < 4 || getHeight () < 4 || (getWidth () % 2) != 0 || (getHeight () % 2) != 0)
+  {
+    PCL_ERROR ("[pcl::io::LZFBayer8ImageReader::read] Invalid Bayer image dimensions (%u x %u): width and height must be even and at least 4.\n", getWidth (), getHeight ());
+    return (false);
+  }
+
   if (uncompressed_size != static_cast<std::uint64_t> (getWidth ()) * getHeight ())
   {
     PCL_DEBUG ("[pcl::io::LZFBayer8ImageReader::read] Uncompressed data has wrong size (%u), while in fact it should be %u bytes. \n[pcl::io::LZFBayer8ImageReader::read] Are you sure %s is a 8-bit Bayer PCLZF file? Identifier says: %s\n", uncompressed_size, getWidth () * getHeight (), filename.c_str (), getImageType ().c_str ());
@@ -494,6 +500,12 @@ LZFBayer8ImageReader::readOMP (
     return (false);
   }
 
+  if (getWidth () < 4 || getHeight () < 4 || (getWidth () % 2) != 0 || (getHeight () % 2) != 0)
+  {
+    PCL_ERROR ("[pcl::io::LZFBayer8ImageReader::readOMP] Invalid Bayer image dimensions (%u x %u): width and height must be even and at least 4.\n", getWidth (), getHeight ());
+    return (false);
+  }
+
   if (uncompressed_size != static_cast<std::uint64_t> (getWidth ()) * getHeight ())
   {
     PCL_DEBUG ("[pcl::io::LZFBayer8ImageReader::read] Uncompressed data has wrong size (%u), while in fact it should be %u bytes. \n[pcl::io::LZFBayer8ImageReader::read] Are you sure %s is a 8-bit Bayer PCLZF file? Identifier says: %s\n", uncompressed_size, getWidth () * getHeight (), filename.c_str (), getImageType ().c_str ());
@@ -520,13 +532,14 @@ LZFBayer8ImageReader::readOMP (
   cloud.height = getHeight ();
   cloud.resize (getWidth () * getHeight ());
 #ifdef _OPENMP
-#pragma omp parallel for \
-  default(none)          \
+#pragma omp parallel for    \
+  default(none)             \
+  shared(cloud, rgb_buffer) \
   num_threads(num_threads)
 #else
   pcl::utils::ignore(num_threads); //suppress warning if OMP is not present
 #endif//_OPENMP
-  for (long int i = 0; i < cloud.size (); ++i)
+  for (long int i = 0; i < static_cast<long int> (cloud.size ()); ++i)
   {
     PointT &pt = cloud[i];
     long int rgb_idx = 3*i;
