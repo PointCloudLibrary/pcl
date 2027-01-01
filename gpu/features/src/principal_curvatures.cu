@@ -189,6 +189,7 @@ namespace pcl
                 volatile float *cov = &cov_buffer[0][tid-lane];
                 if (lane < 6)
                     cov[lane] = cov_buffer[lane][tid-lane];
+                __syncwarp();
 
                 if (lane == 0)
                 {
