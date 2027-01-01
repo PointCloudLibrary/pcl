@@ -59,6 +59,7 @@
 #include <pcl/registration/transformation_estimation_dual_quaternion.h>
 #include <pcl/registration/transformation_estimation_point_to_plane_lls.h>
 #include <pcl/registration/transformation_estimation_point_to_plane.h>
+#include <pcl/registration/transformation_estimation_point_to_plane_weighted.h>
 #include <pcl/registration/transformation_estimation_symmetric_point_to_plane_lls.h>
 #include <pcl/registration/transformation_validation_euclidean.h>
 #include <pcl/registration/fricp.h>
@@ -660,6 +661,24 @@ TEST (PCL, TransformationEstimationPointToPlane)
   for (int i = 0; i < 4; ++i)
     for (int j = 0; j < 4; ++j)
       EXPECT_NEAR (estimated_transform_double (i, j), ground_truth_tform (i, j), 1e-3);
+
+  // Target points with an invalid normal must be ignored
+  (*tgt)[20].normal_x = (*tgt)[20].normal_y = (*tgt)[20].normal_z = std::numeric_limits<float>::quiet_NaN ();
+  (*tgt)[200].normal_y = std::numeric_limits<float>::quiet_NaN ();
+  estimated_transform_float.setZero ();
+  transform_estimator_float.estimateRigidTransformation (*src, *tgt, estimated_transform_float);
+
+  pcl::registration::TransformationEstimationPointToPlaneWeighted<pcl::PointNormal, pcl::PointNormal, float> transform_estimator_weighted;
+  transform_estimator_weighted.setWeights (std::vector<double> (src->size (), 0.5));
+  Eigen::Matrix4f estimated_transform_weighted = Eigen::Matrix4f::Zero ();
+  transform_estimator_weighted.estimateRigidTransformation (*src, *tgt, estimated_transform_weighted);
+
+  for (int i = 0; i < 4; ++i)
+    for (int j = 0; j < 4; ++j)
+    {
+      EXPECT_NEAR (estimated_transform_float (i, j), ground_truth_tform (i, j), 1e-3);
+      EXPECT_NEAR (estimated_transform_weighted (i, j), ground_truth_tform (i, j), 1e-3);
+    }
 }
 
 TEST (PCL, TransformationEstimationSymmetricPointToPlaneLLS)

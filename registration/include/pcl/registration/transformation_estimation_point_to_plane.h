@@ -40,6 +40,7 @@
 
 #pragma once
 
+#include <pcl/common/point_tests.h> // for isNormalFinite
 #include <pcl/registration/transformation_estimation.h>
 #include <pcl/registration/transformation_estimation_lm.h>
 #include <pcl/registration/warp_point_rigid.h>
@@ -78,6 +79,10 @@ protected:
   Scalar
   computeDistance(const PointSource& p_src, const PointTarget& p_tgt) const override
   {
+    // Without a valid normal there is no plane, so ignore this correspondence
+    if (!pcl::isNormalFinite(p_tgt))
+      return 0;
+
     // Compute the point-to-plane distance
     Vector4 s(p_src.x, p_src.y, p_src.z, 0);
     Vector4 t(p_tgt.x, p_tgt.y, p_tgt.z, 0);
@@ -88,6 +93,10 @@ protected:
   Scalar
   computeDistance(const Vector4& p_src, const PointTarget& p_tgt) const override
   {
+    // Without a valid normal there is no plane, so ignore this correspondence
+    if (!pcl::isNormalFinite(p_tgt))
+      return 0;
+
     // Compute the point-to-plane distance
     Vector4 t(p_tgt.x, p_tgt.y, p_tgt.z, 0);
     Vector4 n(p_tgt.normal_x, p_tgt.normal_y, p_tgt.normal_z, 0);
