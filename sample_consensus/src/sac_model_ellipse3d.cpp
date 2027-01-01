@@ -57,7 +57,7 @@ namespace pcl
             // Calculate the shortest distance from the point to the ellipse which is
             // given by the norm of a vector that is normal to the ellipse tangent
             // calculated at the point it intersects the tangent.
-            fvec [i] = static_cast<double>(dvec2ellipse (params, p_ (0), p_ (1), th_opt).norm ());
+            fvec [i] = std::sqrt (static_cast<double>(dvec2ellipse (params, p_ (0), p_ (1), th_opt).squaredNorm () + p_ (2) * p_ (2)));
           }
           return (0);
         }

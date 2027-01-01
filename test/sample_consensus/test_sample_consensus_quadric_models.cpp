@@ -984,6 +984,27 @@ TEST(SampleConsensusModelEllipse3D, RANSAC)
   EXPECT_NEAR(1.0, std::abs(coeff_refined[10]), 1e-3);
 }
 
+TEST(SampleConsensusModelEllipse3D, DistanceOutOfPlane)
+{
+  // Two points above the end of the semi-major axis of an ellipse in the plane z = 0
+  PointCloud<PointXYZ> cloud;
+  cloud.resize(2);
+  cloud[0].getVector3fMap() << 2.0f, 0.0f, 0.0f;
+  cloud[1].getVector3fMap() << 2.0f, 0.0f, 3.0f;
+
+  SampleConsensusModelEllipse3D<PointXYZ> model(cloud.makeShared());
+
+  Eigen::VectorXf coeff(11);
+  coeff << 0.0f, 0.0f, 0.0f, 2.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f;
+
+  std::vector<double> distances;
+  model.getDistancesToModel(coeff, distances);
+  ASSERT_EQ(2, distances.size());
+  EXPECT_NEAR(0.0, distances[0], 1e-2);
+  EXPECT_NEAR(3.0, distances[1], 1e-2);
+  EXPECT_EQ(1, model.countWithinDistance(coeff, 0.1));
+}
+
 // Heavy oclusion, all points on a 30 degree segment on the major radius
 //  and 90 degrees on the minor
 TEST(SampleConsensusModelTorusOclusion, RANSAC)
