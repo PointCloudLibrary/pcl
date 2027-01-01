@@ -2367,6 +2367,119 @@ TEST (PCL, IFSUnterminatedStrings)
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+TEST (PCL, PCDWriterWriteASCIIBoundsCheck)
+{
+  const char* file_name = "test_write_ascii_bounds.pcd";
+  remove (file_name);
+  PCDWriter writer;
+
+  const auto make_cloud = [](pcl::uindex_t width,
+                             pcl::uindex_t height,
+                             pcl::uindex_t point_step,
+                             pcl::uindex_t offset,
+                             pcl::uindex_t count,
+                             std::size_t data_size) {
+    pcl::PCLPointCloud2 cloud;
+    cloud.width = width;
+    cloud.height = height;
+    cloud.point_step = point_step;
+    cloud.row_step = width * point_step;
+    cloud.fields.resize (1);
+    cloud.fields[0].name = "x";
+    cloud.fields[0].offset = offset;
+    cloud.fields[0].datatype = pcl::PCLPointField::FLOAT32;
+    cloud.fields[0].count = count;
+    cloud.data.resize (data_size, 0);
+    return cloud;
+  };
+
+  // Repro for #6547 part 4: short buffer and huge field offset
+  {
+    const auto cloud = make_cloud (131, 4, 30, 2147483647u, 1, 30);
+    EXPECT_EQ (writer.writeASCII (file_name, cloud), -1);
+    EXPECT_FALSE (std::ifstream (file_name).good ());
+  }
+
+  // Sufficient buffer size for width * height * point_step, but huge field offset
+  {
+    const auto cloud = make_cloud (131, 4, 30, 2147483647u, 1, 131u * 4u * 30u);
+    EXPECT_EQ (writer.writeASCII (file_name, cloud), -1);
+    EXPECT_FALSE (std::ifstream (file_name).good ());
+  }
+
+  // Non-empty dimensions with empty data buffer
+  {
+    const auto cloud = make_cloud (2, 1, 12, 0, 1, 0);
+    EXPECT_EQ (writer.writeASCII (file_name, cloud), -1);
+    EXPECT_FALSE (std::ifstream (file_name).good ());
+  }
+
+  // Field count * sizeof(datatype) exceeds point_size
+  {
+    const auto cloud = make_cloud (1, 1, 12, 0, 4, 12);
+    EXPECT_EQ (writer.writeASCII (file_name, cloud), -1);
+    EXPECT_FALSE (std::ifstream (file_name).good ());
+  }
+
+  // Valid empty cloud still succeeds
+  {
+    const auto cloud = make_cloud (0, 0, 0, 0, 1, 0);
+    EXPECT_EQ (writer.writeASCII (file_name, cloud), 0);
+    remove (file_name);
+  }
+
+  // Valid non-empty cloud writes and reads back properly
+  {
+    auto cloud = make_cloud (2, 1, 4, 0, 1, 8);
+    const float v0 = 1.5f;
+    const float v1 = -2.25f;
+    std::memcpy (cloud.data.data (), &v0, sizeof (v0));
+    std::memcpy (cloud.data.data () + 4, &v1, sizeof (v1));
+    ASSERT_EQ (writer.writeASCII (file_name, cloud), 0);
+
+    pcl::PCLPointCloud2 loaded;
+    ASSERT_EQ (loadPCDFile (file_name, loaded), 0);
+    ASSERT_EQ (loaded.width * loaded.height, 2u);
+    EXPECT_FLOAT_EQ (loaded.at<float> (0, 0), v0);
+    EXPECT_FLOAT_EQ (loaded.at<float> (1, 0), v1);
+    remove (file_name);
+  }
+
+  // Boundary counts around int16_t::max() (valid indices 0..32767 for 32768 points)
+  for (const pcl::uindex_t n : {32767u, 32768u})
+  {
+    auto cloud = make_cloud (n, 1, 1, 0, 1, n);
+    cloud.fields[0].datatype = pcl::PCLPointField::INT8;
+    cloud.data[0] = 42u;
+    cloud.data[n - 1] = static_cast<std::uint8_t> (static_cast<std::int8_t> (-17));
+    ASSERT_EQ (writer.writeASCII (file_name, cloud), 0);
+
+    pcl::PCLPointCloud2 loaded;
+    ASSERT_EQ (loadPCDFile (file_name, loaded), 0);
+    ASSERT_EQ (static_cast<std::size_t> (loaded.width) * loaded.height, n);
+    ASSERT_EQ (loaded.data.size (), n);
+    EXPECT_EQ (static_cast<std::int8_t> (loaded.data[0]), 42);
+    EXPECT_EQ (static_cast<std::int8_t> (loaded.data[n - 1]), -17);
+    remove (file_name);
+  }
+
+  // Count exceeding max index_t + 1 is rejected without allocating full data
+  if constexpr (static_cast<std::uintmax_t> (std::numeric_limits<pcl::index_t>::max ()) <
+                static_cast<std::uintmax_t> (std::numeric_limits<std::size_t>::max ()))
+  {
+    constexpr std::uintmax_t max_count =
+      static_cast<std::uintmax_t> (std::numeric_limits<pcl::index_t>::max ()) + 1u;
+    constexpr std::uintmax_t max_uindex =
+      static_cast<std::uintmax_t> (std::numeric_limits<pcl::uindex_t>::max ());
+    static_assert (max_count < max_uindex);
+    const auto width = static_cast<pcl::uindex_t> (max_count + 1u);
+    const auto cloud = make_cloud (width, 1, 1, 0, 1, 1);
+    EXPECT_EQ (writer.writeASCII (file_name, cloud), -1);
+    EXPECT_FALSE (std::ifstream (file_name).good ());
+  }
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 TEST (PCL, RawReadReturnsBytesUnchanged)
 {
   // raw_open/raw_read must not translate the bytes. On Windows the C runtime

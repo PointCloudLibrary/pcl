@@ -53,6 +53,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <limits>
 #include <numeric> // for accumulate
 
 namespace pcl
@@ -183,6 +184,183 @@ namespace pcl
       const std::uint8_t* msg_data_;
       std::uint8_t* cloud_data_;
     };
+
+    inline std::size_t
+    fieldCastElementSize (std::uint8_t datatype)
+    {
+      switch (datatype)
+      {
+        case pcl::traits::asEnum_v<bool>: return sizeof (bool);
+        case pcl::traits::asEnum_v<std::int8_t>: return sizeof (std::int8_t);
+        case pcl::traits::asEnum_v<std::uint8_t>: return sizeof (std::uint8_t);
+        case pcl::traits::asEnum_v<std::int16_t>: return sizeof (std::int16_t);
+        case pcl::traits::asEnum_v<std::uint16_t>: return sizeof (std::uint16_t);
+        case pcl::traits::asEnum_v<std::int32_t>: return sizeof (std::int32_t);
+        case pcl::traits::asEnum_v<std::uint32_t>: return sizeof (std::uint32_t);
+        case pcl::traits::asEnum_v<std::int64_t>: return sizeof (std::int64_t);
+        case pcl::traits::asEnum_v<std::uint64_t>: return sizeof (std::uint64_t);
+        case pcl::traits::asEnum_v<float>: return sizeof (float);
+        case pcl::traits::asEnum_v<double>: return sizeof (double);
+        default: return 0;
+      }
+    }
+
+    // Validates that any field read by FieldCaster fits within avail_bytes at the last point.
+    template<typename PointT>
+    struct FieldCasterBoundsChecker
+    {
+      FieldCasterBoundsChecker (const std::vector<pcl::PCLPointField>& fields,
+                                std::size_t avail_bytes,
+                                bool& valid)
+        : fields_ (fields), avail_bytes_ (avail_bytes), valid_ (valid)
+      {}
+
+      template<typename Tag> void
+      operator () ()
+      {
+        if (!valid_)
+          return;
+
+        for (const auto& field : fields_)
+        {
+          if (FieldMatches<PointT, Tag>()(field))
+            return;
+        }
+        for (const auto& field : fields_)
+        {
+          if ((field.name == pcl::traits::name<PointT, Tag>::value) &&
+              (field.datatype != pcl::traits::datatype<PointT, Tag>::value) &&
+              ((field.count == pcl::traits::datatype<PointT, Tag>::size) ||
+               (field.count == 0 && pcl::traits::datatype<PointT, Tag>::size == 1)))
+          {
+            const std::size_t elem_size = fieldCastElementSize (field.datatype);
+            if (elem_size == 0)
+              return;
+            const std::size_t elem_count = pcl::traits::datatype<PointT, Tag>::size;
+            if (elem_count > avail_bytes_ / elem_size)
+            {
+              valid_ = false;
+              return;
+            }
+            const std::size_t field_bytes = elem_count * elem_size;
+            const std::size_t field_offset = field.offset;
+            if (field_offset > avail_bytes_ || field_bytes > avail_bytes_ - field_offset)
+            {
+              valid_ = false;
+              return;
+            }
+            return;
+          }
+        }
+      }
+
+      const std::vector<pcl::PCLPointField>& fields_;
+      std::size_t avail_bytes_;
+      bool& valid_;
+    };
+
+    template<typename PointT> inline bool
+    validateFromPCLPointCloud2Dimensions (const pcl::PCLPointCloud2& msg)
+    {
+      const std::size_t width = msg.width;
+      const std::size_t height = msg.height;
+      if constexpr (std::numeric_limits<uindex_t>::max () >
+                    std::numeric_limits<std::uint32_t>::max ())
+      {
+        if (msg.width > std::numeric_limits<std::uint32_t>::max () ||
+            msg.height > std::numeric_limits<std::uint32_t>::max ())
+        {
+          PCL_ERROR ("[pcl::fromPCLPointCloud2] Cloud dimensions (%zu x %zu) overflow uint32_t!\n",
+                     width, height);
+          return false;
+        }
+      }
+      if (width == 0 || height == 0)
+        return true;
+
+      constexpr std::size_t max_points = std::min<std::size_t> (
+          std::numeric_limits<std::uint32_t>::max (),
+          std::numeric_limits<std::size_t>::max () / sizeof (PointT));
+      if (width > max_points / height)
+      {
+        PCL_ERROR ("[pcl::fromPCLPointCloud2] Cloud dimensions (%zu x %zu) exceed maximum supported point count (%zu)!\n",
+                   width, height, max_points);
+        return false;
+      }
+      return true;
+    }
+
+    template<typename PointT> inline bool
+    validateFromPCLPointCloud2Bounds (const pcl::PCLPointCloud2& msg,
+                                      const MsgFieldMap& field_map,
+                                      std::size_t data_size)
+    {
+      if (!validateFromPCLPointCloud2Dimensions<PointT> (msg))
+        return false;
+
+      const std::size_t width = msg.width;
+      const std::size_t height = msg.height;
+      if (width == 0 || height == 0)
+        return true;
+
+      const std::size_t row_step = msg.row_step;
+      const std::size_t point_step = msg.point_step;
+      if (height > 1 && row_step > data_size / (height - 1))
+      {
+        PCL_ERROR ("[pcl::fromPCLPointCloud2] row_step (%zu) for height (%zu) exceeds data buffer size (%zu)!\n",
+                   row_step, height, data_size);
+        return false;
+      }
+      const std::size_t last_row_offset = (height - 1) * row_step;
+
+      const bool use_fast_path =
+        field_map.size () == 1 &&
+        field_map[0].serialized_offset == 0 &&
+        field_map[0].struct_offset == 0 &&
+        field_map[0].size == point_step &&
+        field_map[0].size == sizeof (PointT);
+
+      if (use_fast_path && width > (data_size - last_row_offset) / sizeof (PointT))
+      {
+        PCL_ERROR ("[pcl::fromPCLPointCloud2] Fast-path copy exceeds data buffer size (%zu)!\n", data_size);
+        return false;
+      }
+
+      if (width > 1 && point_step > (data_size - last_row_offset) / (width - 1))
+      {
+        PCL_ERROR ("[pcl::fromPCLPointCloud2] point_step (%zu) for width (%zu) exceeds data buffer size (%zu)!\n",
+                   point_step, width, data_size);
+        return false;
+      }
+      const std::size_t last_col_offset = (width - 1) * point_step;
+      const std::size_t avail = data_size - last_row_offset - last_col_offset;
+
+      if (!use_fast_path)
+      {
+        for (const detail::FieldMapping& mapping : field_map)
+        {
+          const std::size_t serialized_offset = mapping.serialized_offset;
+          const std::size_t mapping_size = mapping.size;
+          if (serialized_offset > avail || mapping_size > avail - serialized_offset)
+          {
+            PCL_ERROR ("[pcl::fromPCLPointCloud2] Field mapping (offset=%zu, size=%zu) exceeds data buffer size (%zu)!\n",
+                       serialized_offset, mapping_size, data_size);
+            return false;
+          }
+        }
+      }
+
+      bool cast_bounds_ok = true;
+      FieldCasterBoundsChecker<PointT> checker (msg.fields, avail, cast_bounds_ok);
+      for_each_type<typename pcl::traits::fieldList<PointT>::type> (checker);
+      if (!cast_bounds_ok)
+      {
+        PCL_ERROR ("[pcl::fromPCLPointCloud2] Field to cast exceeds data buffer size (%zu)!\n", data_size);
+        return false;
+      }
+
+      return true;
+    }
   } //namespace detail
 
   template<typename PointT> void
@@ -229,17 +407,36 @@ namespace pcl
   fromPCLPointCloud2 (const pcl::PCLPointCloud2& msg, pcl::PointCloud<PointT>& cloud,
               const MsgFieldMap& field_map, const std::uint8_t* msg_data)
   {
+    if (!detail::validateFromPCLPointCloud2Dimensions<PointT> (msg))
+    {
+      cloud.clear ();
+      cloud.header = msg.header;
+      return;
+    }
+
     // Copy info fields
+    const std::size_t width = msg.width;
+    const std::size_t height = msg.height;
+    const std::size_t num_points = width * height;
+    if (num_points > 0 && msg_data == nullptr)
+    {
+      PCL_ERROR ("[pcl::fromPCLPointCloud2] Input msg_data pointer is null for non-empty cloud (%zu x %zu)!\n",
+                 width, height);
+      cloud.clear ();
+      cloud.header = msg.header;
+      return;
+    }
+
     cloud.header   = msg.header;
-    cloud.width    = msg.width;
-    cloud.height   = msg.height;
+    cloud.width    = static_cast<std::uint32_t> (msg.width);
+    cloud.height   = static_cast<std::uint32_t> (msg.height);
     cloud.is_dense = msg.is_dense == 1;
 
     // Resize cloud
-    cloud.resize (msg.width * msg.height);
+    cloud.resize (num_points);
 
     // check if there is data to copy
-    if (msg.width * msg.height == 0)
+    if (num_points == 0)
     {
       return;
     }
@@ -260,12 +457,15 @@ namespace pcl
       // Should usually be able to copy all rows at once
       if (msg.row_step == cloud_row_step)
       {
-        memcpy (cloud_data, msg_data, msg.width * msg.height * sizeof(PointT));
+        memcpy (cloud_data, msg_data, num_points * sizeof(PointT));
       }
       else
       {
-        for (uindex_t i = 0; i < msg.height; ++i, cloud_data += cloud_row_step, msg_data += msg.row_step)
-          memcpy (cloud_data, msg_data, cloud_row_step);
+        for (std::size_t row = 0; row < msg.height; ++row, cloud_data += cloud_row_step)
+        {
+          const std::uint8_t* src = msg_data + row * msg.row_step;
+          memcpy (cloud_data, src, cloud_row_step);
+        }
       }
 
     }
@@ -309,6 +509,12 @@ namespace pcl
   fromPCLPointCloud2 (const pcl::PCLPointCloud2& msg, pcl::PointCloud<PointT>& cloud,
               const MsgFieldMap& field_map)
   {
+    if (!detail::validateFromPCLPointCloud2Bounds<PointT> (msg, field_map, msg.data.size ()))
+    {
+      cloud.clear ();
+      cloud.header = msg.header;
+      return;
+    }
     fromPCLPointCloud2 (msg, cloud, field_map, msg.data.data());
   }
 

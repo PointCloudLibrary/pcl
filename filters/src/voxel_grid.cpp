@@ -69,7 +69,7 @@ pcl::VoxelGrid<pcl::PCLPointCloud2>::applyFilter (PCLPointCloud2 &output)
   }
   else
   {
-    output.fields.resize (4);
+    output.fields.resize (3);
 
     output.fields[0] = input_->fields[x_idx_];
     output.fields[0].offset = 0;

@@ -51,6 +51,7 @@
 #include <pcl/console/time.h>
 
 #include <cstring>
+#include <cstdint>
 #include <cerrno>
 #include <limits>
 
@@ -1174,6 +1175,92 @@ pcl::PCDWriter::writeASCII (const std::string &file_name, const pcl::PCLPointClo
     return (-1);
   }
 
+  if constexpr (std::numeric_limits<pcl::uindex_t>::max () >
+                std::numeric_limits<std::size_t>::max ())
+  {
+    if (cloud.width > std::numeric_limits<std::size_t>::max () ||
+        cloud.height > std::numeric_limits<std::size_t>::max ())
+    {
+      PCL_ERROR ("[pcl::PCDWriter::writeASCII] Cloud dimensions exceed size_t!\n");
+      return (-1);
+    }
+  }
+  const std::size_t width = cloud.width;
+  const std::size_t height = cloud.height;
+  if (height > 0 && width > std::numeric_limits<std::size_t>::max () / height)
+  {
+    PCL_ERROR ("[pcl::PCDWriter::writeASCII] Number of points (%zu x %zu) overflows size_t!\n", width, height);
+    return (-1);
+  }
+  const std::size_t nr_points = width * height;
+  constexpr std::size_t max_point_index =
+    (static_cast<std::uintmax_t> (std::numeric_limits<pcl::index_t>::max ()) >
+     static_cast<std::uintmax_t> (std::numeric_limits<std::size_t>::max ()))
+    ? std::numeric_limits<std::size_t>::max ()
+    : static_cast<std::size_t> (std::numeric_limits<pcl::index_t>::max ());
+  if (nr_points > 0 && (nr_points - 1) > max_point_index)
+  {
+    PCL_ERROR ("[pcl::PCDWriter::writeASCII] Maximum point index for %zu points overflows index_t!\n", nr_points);
+    return (-1);
+  }
+  if (nr_points > 0 && cloud.data.empty ())
+  {
+    PCL_ERROR ("[pcl::PCDWriter::writeASCII] Input point cloud has %zu points but no data!\n", nr_points);
+    return (-1);
+  }
+  const std::size_t point_size_sz = (nr_points == 0) ? 0 : (cloud.data.size () / nr_points);
+  if (nr_points > 0)
+  {
+    if (point_size_sz > static_cast<std::size_t> (std::numeric_limits<int>::max ()))
+    {
+      PCL_ERROR ("[pcl::PCDWriter::writeASCII] Computed point size (%zu) overflows int!\n", point_size_sz);
+      return (-1);
+    }
+    using offset_t = decltype (pcl::index_t{} * int{});
+    constexpr std::size_t max_offset =
+      (static_cast<std::uintmax_t> (std::numeric_limits<offset_t>::max ()) >
+       static_cast<std::uintmax_t> (std::numeric_limits<std::size_t>::max ()))
+      ? std::numeric_limits<std::size_t>::max ()
+      : static_cast<std::size_t> (std::numeric_limits<offset_t>::max ());
+    if (point_size_sz > 0 && nr_points > max_offset / point_size_sz)
+    {
+      PCL_ERROR ("[pcl::PCDWriter::writeASCII] Data size for %zu points of size %zu overflows point offset arithmetic!\n",
+                 nr_points, point_size_sz);
+      return (-1);
+    }
+    for (const auto& field : cloud.fields)
+    {
+      if (field.name == "_")
+        continue;
+      const int field_size_int = pcl::getFieldSize (field.datatype);
+      if (field_size_int <= 0)
+        continue;
+      if (field.count > static_cast<pcl::uindex_t> (std::numeric_limits<int>::max ()))
+      {
+        PCL_ERROR ("[pcl::PCDWriter::writeASCII] Field '%s' count (%zu) overflows int!\n",
+                   field.name.c_str (), static_cast<std::size_t> (field.count));
+        return (-1);
+      }
+      const std::size_t field_size = static_cast<std::size_t> (field_size_int);
+      const std::size_t count = (field.count == 0) ? 1 : static_cast<std::size_t> (field.count);
+      if (count > point_size_sz / field_size)
+      {
+        PCL_ERROR ("[pcl::PCDWriter::writeASCII] Field '%s' (count=%zu, elem_size=%zu) exceeds point size (%zu)!\n",
+                   field.name.c_str (), count, field_size, point_size_sz);
+        return (-1);
+      }
+      const std::size_t field_bytes = count * field_size;
+      const std::size_t field_offset = field.offset;
+      if (field_offset > point_size_sz || field_bytes > point_size_sz - field_offset)
+      {
+        PCL_ERROR ("[pcl::PCDWriter::writeASCII] Field '%s' (offset=%zu, size=%zu) exceeds point size (%zu)!\n",
+                   field.name.c_str (), field_offset, field_bytes, point_size_sz);
+        return (-1);
+      }
+    }
+  }
+  const int point_size = static_cast<int> (point_size_sz);
+
   std::ofstream fs;
   fs.precision (precision);
   fs.imbue (std::locale::classic ());
@@ -1187,9 +1274,6 @@ pcl::PCDWriter::writeASCII (const std::string &file_name, const pcl::PCLPointClo
   boost::interprocess::file_lock file_lock;
   setLockingPermissions (file_name, file_lock);
 
-  int nr_points  = cloud.width * cloud.height;
-  int point_size = (nr_points == 0) ? 0 : static_cast<int> (cloud.data.size () / nr_points);
-
   // Write the header information
   fs << generateHeaderASCII (cloud, origin, orientation) << "DATA ascii\n";
 
@@ -1198,8 +1282,9 @@ pcl::PCDWriter::writeASCII (const std::string &file_name, const pcl::PCLPointClo
   stream.imbue (std::locale::classic ());
 
   // Iterate through the points
-  for (int i = 0; i < nr_points; ++i)
+  for (std::size_t i = 0; i < nr_points; ++i)
   {
+    const auto point_index = static_cast<pcl::index_t> (i);
     for (unsigned int d = 0; d < static_cast<unsigned int> (cloud.fields.size ()); ++d)
     {
       // Ignore invalid padded dimensions that are inherited from binary data
@@ -1215,7 +1300,7 @@ pcl::PCDWriter::writeASCII (const std::string &file_name, const pcl::PCLPointClo
 #define COPY_VALUE(CASE_LABEL)                                                         \
   case CASE_LABEL: {                                                                   \
     copyValueString<pcl::traits::asType_t<(CASE_LABEL)>>(                              \
-        cloud, i, point_size, d, c, stream);                                           \
+        cloud, point_index, point_size, d, c, stream);                                 \
     break;                                                                             \
   }
         switch (cloud.fields[d].datatype) {
@@ -1238,10 +1323,10 @@ pcl::PCDWriter::writeASCII (const std::string &file_name, const pcl::PCLPointClo
            */
           if ("rgb" == cloud.fields[d].name)
             copyValueString<pcl::traits::asType_t<pcl::PCLPointField::UINT32>>(
-                cloud, i, point_size, d, c, stream);
+                cloud, point_index, point_size, d, c, stream);
           else
             copyValueString<pcl::traits::asType_t<pcl::PCLPointField::FLOAT32>>(
-                cloud, i, point_size, d, c, stream);
+                cloud, point_index, point_size, d, c, stream);
           break;
         }
         default:
