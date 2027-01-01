@@ -146,7 +146,10 @@ pcl::search::OrganizedNeighbor<PointT>::nearestKSearch (const PointT &query,
       xBegin < static_cast<int> (input_->width) && 
       yBegin >= 0 && 
       yBegin < static_cast<int> (input_->height))
-    testPoint (query, k, results, yBegin * input_->width + xBegin);
+  {
+    if (testPoint (query, k, results, yBegin * input_->width + xBegin))
+      getProjectedRadiusSearchBox (query, results.back ().distance, left, right, top, bottom);
+  }
   else // point lys
   {
     // find the box that touches the image border -> don't waste time evaluating boxes that are completely outside the image!
@@ -283,7 +286,9 @@ pcl::search::OrganizedNeighbor<PointT>::getProjectedRadiusSearchBox (const Point
   int min, max;
   // a and c are multiplied by two already => - 4ac -> - ac
   float det = b * b - a * c;
-  if (det < 0)
+  if (squared_radius == 0.0f && det < 0)
+    det = 0;
+  if (det < 0 || a >= 0)
   {
     minY = 0;
     maxY = input_->height - 1;
@@ -303,7 +308,9 @@ pcl::search::OrganizedNeighbor<PointT>::getProjectedRadiusSearchBox (const Point
   c = squared_radius * KR_KRT_.coeff (0) - q [0] * q [0];
 
   det = b * b - a * c;
-  if (det < 0)
+  if (squared_radius == 0.0f && det < 0)
+    det = 0;
+  if (det < 0 || a >= 0)
   {
     minX = 0;
     maxX = input_->width - 1;
