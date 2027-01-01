@@ -73,6 +73,22 @@ TEST (PCL, PersonClassifier)
   EXPECT_TRUE (person_classifier.loadSVMFromFile(svm_filename)); // load trained SVM
 }
 
+TEST (PCL, PersonClassifierSVMSizeMismatch)
+{
+  // The HOG descriptor computed by evaluate () has a fixed length and expects an image
+  // of a fixed size, so an SVM that disagrees with either has to be rejected.
+  pcl::people::PersonClassifier<pcl::RGB> classifier;
+  pcl::PointCloud<pcl::RGB>::Ptr image (new pcl::PointCloud<pcl::RGB> (64, 128));
+
+  // Fewer weights than the descriptor HOG writes:
+  classifier.setSVM (128, 64, std::vector<float> (10, 0.001f), 0.0f);
+  EXPECT_DOUBLE_EQ (-1000.0, classifier.evaluate (100.0f, 32.0f, 64.0f, image));
+
+  // Window smaller than the image HOG reads:
+  classifier.setSVM (16, 16, std::vector<float> (3024, 0.001f), 0.0f);
+  EXPECT_DOUBLE_EQ (-1000.0, classifier.evaluate (100.0f, 32.0f, 64.0f, image));
+}
+
 TEST (PCL, GroundBasedPeopleDetectionApp)
 {
   // People detection app initialization:
