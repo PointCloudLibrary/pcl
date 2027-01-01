@@ -941,6 +941,31 @@ TEST_F (OutofcoreTest, PointCloud2_Query)
   cleanUpFilesystem ();
 }
 
+TEST (PCL, Outofcore_Metadata_TruncatedJson)
+{
+  // Node and base metadata is JSON read straight off disk into a buffer of exactly
+  // file_size + 1 bytes, so a scalar that runs out of characters has to end the parse
+  // instead of carrying the scan past the terminating null.
+  EXPECT_TRUE (cJSON_Parse ("{\"bb_min\":\"\\u0") == nullptr);
+  EXPECT_TRUE (cJSON_Parse ("{\"bb_min\":\"\\u00\"}") == nullptr);
+  EXPECT_TRUE (cJSON_Parse ("{\"bb_min\":\"\\uZZZZ\"}") == nullptr);
+  EXPECT_TRUE (cJSON_Parse ("{\"bb_min\":\"aaaa\\") == nullptr);
+  EXPECT_TRUE (cJSON_Parse ("{\"version\":3.") == nullptr);
+
+  // Well formed escapes and fractions still decode.
+  cJSON *parsed = cJSON_Parse ("{\"bb_min\":\"\\u0041\\tb\",\"version\":3.5}");
+  ASSERT_TRUE (parsed != nullptr);
+  cJSON *bb_min = cJSON_GetObjectItem (parsed, "bb_min");
+  ASSERT_TRUE (bb_min != nullptr);
+  ASSERT_EQ (cJSON_String, bb_min->type);
+  EXPECT_STREQ ("A\tb", bb_min->valuestring);
+  cJSON *version = cJSON_GetObjectItem (parsed, "version");
+  ASSERT_TRUE (version != nullptr);
+  ASSERT_EQ (cJSON_Number, version->type);
+  EXPECT_NEAR (3.5, version->valuedouble, 1e-9);
+  cJSON_Delete (parsed);
+}
+
 /* [--- */
 int
 main (int argc, char** argv)
