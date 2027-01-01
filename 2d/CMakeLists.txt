@@ -19,6 +19,7 @@ set(incs
   "include/pcl/${SUBSYS_NAME}/convolution.h"
   "include/pcl/${SUBSYS_NAME}/kernel.h"
   "include/pcl/${SUBSYS_NAME}/edge.h"
+  "include/pcl/${SUBSYS_NAME}/keypoint.h"
   "include/pcl/${SUBSYS_NAME}/morphology.h"
 )
 
@@ -26,6 +27,7 @@ set(impl_incs
   "include/pcl/${SUBSYS_NAME}/impl/convolution.hpp"
   "include/pcl/${SUBSYS_NAME}/impl/kernel.hpp"
   "include/pcl/${SUBSYS_NAME}/impl/edge.hpp"
+  "include/pcl/${SUBSYS_NAME}/impl/keypoint.hpp"
   "include/pcl/${SUBSYS_NAME}/impl/morphology.hpp"
 )
 

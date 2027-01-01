@@ -41,6 +41,8 @@
 #include <pcl/2d/edge.h>
 #include <pcl/common/angles.h> // for rad2deg
 
+#include <type_traits> // for std::is_same_v
+
 namespace pcl {
 
 template <typename PointInT, typename PointOutT>
@@ -441,6 +443,77 @@ Edge<PointInT, PointOutT>::canny(const pcl::PointCloud<PointInT>& input_x,
         output(j, i).magnitude = 0;
     }
   }
+}
+
+template <typename PointInT, typename PointOutT>
+void
+Edge<PointInT, PointOutT>::computeDerivative(
+    pcl::PointCloud<PointOutT>& output,
+    typename kernel<PointInT>::KERNEL_ENUM kernel_type)
+{
+  convolution_.setInputCloud(input_);
+
+  pcl::PointCloud<PointInT> kernel_cloud;
+  kernel_.setKernelType(kernel_type);
+  kernel_.fetchKernel(kernel_cloud);
+  convolution_.setKernel(kernel_cloud);
+
+  if constexpr (std::is_same_v<PointInT, PointOutT>) {
+    convolution_.filter(output);
+  }
+  else {
+    // Convolution<PointInT>::filter only writes PointCloud<PointInT>, so
+    // filter into a temporary and transfer the derivative intensity.
+    pcl::PointCloud<PointInT> derivative;
+    convolution_.filter(derivative);
+    output.resize(derivative.width, derivative.height);
+    for (std::size_t i = 0; i < derivative.size(); ++i)
+      output[i].intensity = derivative[i].intensity;
+  }
+}
+
+template <typename PointInT, typename PointOutT>
+void
+Edge<PointInT, PointOutT>::computeDerivativeXCentral(pcl::PointCloud<PointOutT>& output)
+{
+  computeDerivative(output, kernel<PointInT>::DERIVATIVE_CENTRAL_X);
+}
+
+template <typename PointInT, typename PointOutT>
+void
+Edge<PointInT, PointOutT>::computeDerivativeYCentral(pcl::PointCloud<PointOutT>& output)
+{
+  computeDerivative(output, kernel<PointInT>::DERIVATIVE_CENTRAL_Y);
+}
+
+template <typename PointInT, typename PointOutT>
+void
+Edge<PointInT, PointOutT>::computeDerivativeXForward(pcl::PointCloud<PointOutT>& output)
+{
+  computeDerivative(output, kernel<PointInT>::DERIVATIVE_FORWARD_X);
+}
+
+template <typename PointInT, typename PointOutT>
+void
+Edge<PointInT, PointOutT>::computeDerivativeYForward(pcl::PointCloud<PointOutT>& output)
+{
+  computeDerivative(output, kernel<PointInT>::DERIVATIVE_FORWARD_Y);
+}
+
+template <typename PointInT, typename PointOutT>
+void
+Edge<PointInT, PointOutT>::computeDerivativeXBackward(
+    pcl::PointCloud<PointOutT>& output)
+{
+  computeDerivative(output, kernel<PointInT>::DERIVATIVE_BACKWARD_X);
+}
+
+template <typename PointInT, typename PointOutT>
+void
+Edge<PointInT, PointOutT>::computeDerivativeYBackward(
+    pcl::PointCloud<PointOutT>& output)
+{
+  computeDerivative(output, kernel<PointInT>::DERIVATIVE_BACKWARD_Y);
 }
 
 template <typename PointInT, typename PointOutT>
