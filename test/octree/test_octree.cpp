@@ -1460,6 +1460,284 @@ TEST (PCL, Octree_Pointcloud_Neighbours_Within_Radius_Search)
   }
 }
 
+TEST (PCL, Octree_Pointcloud_Radius_Search_Float_Distance)
+{
+  PointCloud<PointXYZ>::Ptr cloud (new PointCloud<PointXYZ> ());
+  cloud->push_back (PointXYZ (0.0f, 0.0f, 0.0f));
+  OctreePointCloudSearch<PointXYZ> octree (1.0);
+  octree.setInputCloud (cloud);
+  octree.defineBoundingBox (0.0, 0.0, 0.0, 8.0, 8.0, 8.0);
+  octree.addPointsFromInputCloud ();
+
+  // The float distance at the leaf rounds below the radius squared.
+  const PointXYZ query (-0.0715189353f, -0.0590083301f, -0.0374574289f);
+  Indices indices;
+  std::vector<float> distances;
+  ASSERT_EQ (1u, octree.radiusSearch (query, 0.1, indices, distances));
+  EXPECT_EQ (index_t{0}, indices.front ());
+  ASSERT_EQ (1u, distances.size ());
+  EXPECT_FLOAT_EQ (query.getVector3fMap ().squaredNorm (), distances.front ());
+}
+
+TEST (PCL, Octree_Pointcloud_Radius_Search_Voxel_Boundary)
+{
+  const PointXYZ point (3.0f, 3.0f, 3.0f);
+  PointCloud<PointXYZ>::Ptr cloud (new PointCloud<PointXYZ> ());
+  cloud->push_back (point);
+  OctreePointCloudSearch<PointXYZ> octree (0.1);
+  octree.setInputCloud (cloud);
+  octree.defineBoundingBox (0.0, 0.0, 0.0, 3.2, 3.2, 3.2);
+  octree.addPointsFromInputCloud ();
+  ASSERT_EQ (5u, octree.getTreeDepth ());
+
+  // Repeated additions of the voxel size can put the lower bound above 3.
+  Indices indices;
+  std::vector<float> distances;
+  ASSERT_EQ (1u, octree.radiusSearch (point, 1e-16, indices, distances));
+  EXPECT_EQ (index_t{0}, indices.front ());
+  ASSERT_EQ (1u, distances.size ());
+  EXPECT_EQ (0.0f, distances.front ());
+}
+
+TEST (PCL, Octree_Pointcloud_Radius_Search_Voxel_Distance_Overflow)
+{
+  PointCloud<PointXYZ>::Ptr cloud (new PointCloud<PointXYZ> ());
+  cloud->push_back (PointXYZ (0.0f, 0.0f, 0.0f));
+  OctreePointCloudSearch<PointXYZ> octree (1e-160);
+  octree.setInputCloud (cloud);
+  constexpr double e = std::numeric_limits<float>::epsilon ();
+  octree.defineBoundingBox (0.0, 0.0, 0.0, e, e, e);
+  octree.addPointsFromInputCloud ();
+  ASSERT_EQ (1u, octree.getTreeDepth ());
+
+  // Both squared distances overflow in voxel units. The leaf must decide.
+  Indices indices;
+  std::vector<float> distances;
+  const PointXYZ near_query (1.0f, 0.0f, 0.0f);
+  const PointXYZ far_query (3.0f, 0.0f, 0.0f);
+  EXPECT_EQ (1u, octree.radiusSearch (near_query, 2.0, indices, distances));
+  EXPECT_EQ (Indices{0}, indices);
+  EXPECT_EQ (std::vector<float>{1.0f}, distances);
+  EXPECT_EQ (0u, octree.radiusSearch (far_query, 2.0, indices, distances));
+  EXPECT_TRUE (indices.empty ());
+  EXPECT_TRUE (distances.empty ());
+}
+
+TEST (PCL, Octree_Pointcloud_Radius_Search_Expanded_Bounds)
+{
+  PointCloud<PointXYZ>::Ptr cloud (new PointCloud<PointXYZ> ());
+  cloud->push_back (PointXYZ (64.0f, 64.0f, 64.0f));
+  cloud->push_back (PointXYZ (63.5f, 63.5f, 63.5f));
+  OctreePointCloudSearch<PointXYZ> octree (0.1);
+  octree.setInputCloud (cloud);
+  octree.defineBoundingBox (64.0, 64.0, 64.0, 64.4, 64.4, 64.4);
+  octree.addPointsFromInputCloud ();
+
+  // Adding the second point shifts the origin twice. The first point stays in its leaf.
+  Indices indices;
+  std::vector<float> distances;
+  ASSERT_EQ (1u, octree.radiusSearch (cloud->front (), 1e-16, indices, distances));
+  EXPECT_EQ (index_t{0}, indices.front ());
+  ASSERT_EQ (1u, distances.size ());
+  EXPECT_EQ (0.0f, distances.front ());
+}
+
+TEST (PCL, Octree_Pointcloud_Radius_Search_Edge_Cases)
+{
+  Indices k_indices;
+  std::vector<float> k_sqr_distances;
+
+  // 1. Empty octree (tree_depth > octree_depth_ == 0) and empty octree with defined bbox & null input
+  {
+    OctreePointCloudSearch<PointXYZ> empty_octree (0.1);
+    EXPECT_EQ (0u, empty_octree.radiusSearch (PointXYZ (0.0f, 0.0f, 0.0f), 10.0, k_indices, k_sqr_distances));
+    EXPECT_TRUE (k_indices.empty ());
+    EXPECT_TRUE (k_sqr_distances.empty ());
+
+    empty_octree.defineBoundingBox (0.0, 0.0, 0.0, 10.0, 10.0, 10.0);
+    EXPECT_EQ (0u, empty_octree.radiusSearch (PointXYZ (5.0f, 5.0f, 5.0f), 10.0, k_indices, k_sqr_distances));
+    EXPECT_TRUE (k_indices.empty ());
+  }
+
+  // 2. Radius 0.0 with epsilon == 0.0 vs epsilon > 0.0, and NaN radius
+  {
+    PointCloud<PointXYZ>::Ptr cloud (new PointCloud<PointXYZ> ());
+    cloud->push_back (PointXYZ (1.25f, 2.5f, 3.75f));
+    OctreePointCloudSearch<PointXYZ> octree (0.5);
+    octree.setInputCloud (cloud);
+    octree.defineBoundingBox (0.0, 0.0, 0.0, 8.0, 8.0, 8.0);
+    octree.addPointsFromInputCloud ();
+
+    // Keep the legacy zero threshold behavior, which skips even the containing voxel.
+    EXPECT_EQ (0u, octree.radiusSearch (PointXYZ (1.25f, 2.5f, 3.75f), 0.0, k_indices, k_sqr_distances));
+
+    // At positive radii the leaf accepts equality, even on a voxel face.
+    EXPECT_EQ (1u, octree.radiusSearch (PointXYZ (1.25f, 1.5f, 3.75f), 1.0, k_indices, k_sqr_distances));
+
+    octree.setEpsilon (1e-6);
+    EXPECT_EQ (1u, octree.radiusSearch (PointXYZ (1.25f, 2.5f, 3.75f), 0.0, k_indices, k_sqr_distances));
+    ASSERT_EQ (1u, k_indices.size ());
+    EXPECT_EQ (index_t{0}, k_indices[0]);
+    EXPECT_FLOAT_EQ (0.0f, k_sqr_distances[0]);
+
+    EXPECT_EQ (0u, octree.radiusSearch (PointXYZ (1.25f, 2.5f, 3.75f), std::numeric_limits<double>::quiet_NaN (), k_indices, k_sqr_distances));
+  }
+
+  // 3. Deterministic multi-depth grid covering all 8 octants, all 6 AABB faces,
+  //    3D corners, leaf filtering, max_nn across branches & leaves, and dynamic depth
+  for (const std::size_t maxObjsPerLeaf : {std::size_t{0}, std::size_t{4}})
+  {
+    PointCloud<PointXYZ>::Ptr cloud (new PointCloud<PointXYZ> ());
+    // 5x5x5 grid in [-4, 4]^3 plus extra clustered points per voxel to test leaf filtering and max_nn
+    for (int ix = 0; ix < 5; ++ix)
+      for (int iy = 0; iy < 5; ++iy)
+        for (int iz = 0; iz < 5; ++iz)
+        {
+          const float x = -3.75f + 1.875f * static_cast<float> (ix);
+          const float y = -3.75f + 1.875f * static_cast<float> (iy);
+          const float z = -3.75f + 1.875f * static_cast<float> (iz);
+          cloud->push_back (PointXYZ (x, y, z));
+          cloud->push_back (PointXYZ (x + 0.05f, y + 0.05f, z + 0.05f));
+        }
+
+    OctreePointCloudSearch<PointXYZ> octree (0.25);
+    octree.setInputCloud (cloud);
+    octree.defineBoundingBox (-4.0, -4.0, -4.0, 4.0, 4.0, 4.0);
+    if (maxObjsPerLeaf != 0)
+      octree.enableDynamicDepth (maxObjsPerLeaf);
+    octree.addPointsFromInputCloud ();
+    ASSERT_GE (octree.getTreeDepth (), 5u);
+
+    // Queries outside all 6 faces, inside both halves of each axis, and near 3D corners
+    const std::vector<std::pair<PointXYZ, double>> queries = {
+      {PointXYZ (-5.0f, 0.0f, 0.0f), 1.5},   // low X face
+      {PointXYZ (5.0f, 0.0f, 0.0f), 1.5},    // high X face
+      {PointXYZ (0.0f, -5.0f, 0.0f), 1.5},   // low Y face
+      {PointXYZ (0.0f, 5.0f, 0.0f), 1.5},    // high Y face
+      {PointXYZ (0.0f, 0.0f, -5.0f), 1.5},   // low Z face
+      {PointXYZ (0.0f, 0.0f, 5.0f), 1.5},    // high Z face
+      {PointXYZ (-0.5f, 0.5f, -0.5f), 2.1},  // cross-midpoint octants
+      {PointXYZ (0.5f, -0.5f, 0.5f), 2.1},   // opposite cross-midpoint octants
+      {PointXYZ (-3.75f, -3.75f, -3.75f), 0.04}, // inside leaf: keeps point 0, rejects +0.05 offset
+      {PointXYZ (3.75f, 3.75f, 3.75f), 2.65},    // 3D corner Pythagorean boundary
+      {PointXYZ (0.0f, 0.0f, 0.0f), 1.9},        // center sphere touching inner octants
+    };
+
+    for (const auto& qr : queries)
+    {
+      const PointXYZ& qp = qr.first;
+      const double radius = qr.second;
+      const double radius_sq = radius * radius;
+
+      Indices expected;
+      for (std::size_t i = 0; i < cloud->size (); ++i)
+      {
+        const float sq = ((*cloud)[i].getVector3fMap () - qp.getVector3fMap ()).squaredNorm ();
+        if (sq <= radius_sq)
+          expected.push_back (static_cast<index_t> (i));
+      }
+
+      octree.radiusSearch (qp, radius, k_indices, k_sqr_distances);
+      ASSERT_EQ (expected.size (), k_indices.size ());
+      ASSERT_EQ (expected.size (), k_sqr_distances.size ());
+
+      Indices sorted_got = k_indices;
+      std::sort (sorted_got.begin (), sorted_got.end ());
+      EXPECT_EQ (expected, sorted_got);
+
+      for (std::size_t j = 0; j < k_indices.size (); ++j)
+      {
+        const float ref_sq = ((*cloud)[k_indices[j]].getVector3fMap () - qp.getVector3fMap ()).squaredNorm ();
+        EXPECT_FLOAT_EQ (ref_sq, k_sqr_distances[j]);
+        EXPECT_LE (k_sqr_distances[j], radius_sq);
+      }
+    }
+
+    // max_nn stops in child-index order, even across leaves and branches.
+    const Indices first_seven {12, 13, 52, 53, 60, 61, 62};
+    for (const uindex_t max_nn : {1u, 3u, 7u})
+    {
+      octree.radiusSearch (PointXYZ (0.0f, 0.0f, 0.0f), 5.0, k_indices, k_sqr_distances, max_nn);
+      ASSERT_EQ (max_nn, k_indices.size ());
+      ASSERT_EQ (max_nn, k_sqr_distances.size ());
+      ASSERT_TRUE (std::equal (k_indices.begin (), k_indices.end (), first_seven.begin ()));
+      for (const auto index : k_indices)
+        EXPECT_LE ((*cloud)[index].getVector3fMap ().squaredNorm (), 25.0f);
+      Indices unique_check = k_indices;
+      std::sort (unique_check.begin (), unique_check.end ());
+      EXPECT_EQ (unique_check.end (), std::unique (unique_check.begin (), unique_check.end ()));
+      for (const float d2 : k_sqr_distances)
+        EXPECT_LE (d2, 25.0);
+    }
+  }
+
+  // 4. Negative & large-offset coordinates with adoptBoundingBoxToPoint (no defineBoundingBox)
+  {
+    PointCloud<PointXYZ>::Ptr cloud (new PointCloud<PointXYZ> ());
+    for (int ix = 0; ix < 4; ++ix)
+      for (int iy = 0; iy < 4; ++iy)
+        for (int iz = 0; iz < 4; ++iz)
+          cloud->push_back (PointXYZ (10000.0f + ix * 1.5f, -200.0f + iy * 1.5f, 500.0f + iz * 1.5f));
+
+    OctreePointCloudSearch<PointXYZ> octree (0.25);
+    octree.setInputCloud (cloud);
+    octree.addPointsFromInputCloud ();
+
+    const PointXYZ qp (10002.0f, -198.0f, 502.0f);
+    const double radius = 2.0;
+    Indices expected;
+    for (std::size_t i = 0; i < cloud->size (); ++i)
+    {
+      if (((*cloud)[i].getVector3fMap () - qp.getVector3fMap ()).squaredNorm () <= radius * radius)
+        expected.push_back (static_cast<index_t> (i));
+    }
+
+    octree.radiusSearch (qp, radius, k_indices, k_sqr_distances);
+    Indices sorted_got = k_indices;
+    std::sort (sorted_got.begin (), sorted_got.end ());
+    EXPECT_EQ (expected, sorted_got);
+  }
+
+  // 5. Direct protected getNeighborsWithinRadiusRecursive call at non-root (key != 0, tree_depth == 2)
+  {
+    struct SubtreeSearch : public OctreePointCloudSearch<PointXYZ> {
+      explicit SubtreeSearch (double res) : OctreePointCloudSearch<PointXYZ> (res) {}
+      void searchOctant (unsigned char child_idx,
+                         const PointXYZ& qp,
+                         double radius_sq,
+                         Indices& out_idx,
+                         std::vector<float>& out_dist) const
+      {
+        out_idx.clear ();
+        out_dist.clear ();
+        const auto* child = dynamic_cast<const BranchNode*> (
+            this->getBranchChildPtr (*this->root_node_, child_idx));
+        ASSERT_NE (nullptr, child);
+        OctreeKey sub_key ((child_idx >> 2) & 1u, (child_idx >> 1) & 1u, child_idx & 1u);
+        this->getNeighborsWithinRadiusRecursive (
+            qp, radius_sq, child, sub_key, 2u, out_idx, out_dist, 0u);
+      }
+    };
+
+    PointCloud<PointXYZ>::Ptr cloud (new PointCloud<PointXYZ> ());
+    // Put one point in octant 0 ([0,4)^3) and one in octant 7 ([4,8)^3)
+    cloud->push_back (PointXYZ (1.0f, 1.0f, 1.0f));
+    cloud->push_back (PointXYZ (6.5f, 6.5f, 6.5f));
+
+    SubtreeSearch octree (0.5);
+    octree.setInputCloud (cloud);
+    octree.defineBoundingBox (0.0, 0.0, 0.0, 8.0, 8.0, 8.0);
+    octree.addPointsFromInputCloud ();
+
+    octree.searchOctant (7u, PointXYZ (6.4f, 6.4f, 6.4f), 0.25, k_indices, k_sqr_distances);
+    ASSERT_EQ (1u, k_indices.size ());
+    EXPECT_EQ (index_t{1}, k_indices[0]);
+
+    octree.searchOctant (7u, PointXYZ (1.0f, 1.0f, 1.0f), 0.25, k_indices, k_sqr_distances);
+    EXPECT_TRUE (k_indices.empty ());
+  }
+}
+
 TEST (PCL, Octree_Pointcloud_Ray_Traversal)
 {
   constexpr unsigned int test_runs = 100;
