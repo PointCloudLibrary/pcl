@@ -886,7 +886,7 @@ pcl::VoxelGrid<PointT>::applyFilter (PointCloud &output)
     {
       Eigen::Vector4f centroid (Eigen::Vector4f::Zero ());
 
-      for (ptrdiff_t li = static_cast<ptrdiff_t>(first_index); li < static_cast<ptrdiff_t>(last_index); ++li)
+      for (auto li = static_cast<ptrdiff_t>(first_index); li < static_cast<ptrdiff_t>(last_index); ++li)
         centroid += (*input_)[index_vector[li].cloud_point_index].getVector4fMap ();
 
       centroid /= static_cast<float> (last_index - first_index);
