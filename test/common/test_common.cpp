@@ -55,6 +55,19 @@
 using namespace pcl;
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+TEST (PCL, PackedColorConstructors)
+{
+  const std::uint8_t r = 0x12, g = 0x34, b = 0x56, a = 0x78;
+  EXPECT_EQ (0x78123456u, RGB (r, g, b, a).rgba);
+  EXPECT_EQ (0x78123456u, PointXYZRGBA (r, g, b, a).rgba);
+  EXPECT_EQ (0xff123456u, PointXYZRGB (r, g, b).rgba);
+  EXPECT_EQ (0x78123456u, PointXYZRGBL (0.f, 0.f, 0.f, r, g, b, 42, a).rgba);
+  EXPECT_EQ (0xff123456u, PointXYZRGBNormal (r, g, b).rgba);
+  EXPECT_EQ (0x78123456u, PointXYZRGBNormal (0.f, 0.f, 0.f, r, g, b, a, 0.f, 0.f, 1.f).rgba);
+  EXPECT_EQ (0x78123456u, PointSurfel (0.f, 0.f, 0.f, 0.f, 0.f, 1.f, r, g, b, a, 1.f, 0.f, 0.f).rgba);
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 TEST (PCL, PointXYZRGB)
 {
   PointXYZRGB p;
@@ -257,6 +270,13 @@ TYPED_TEST(RGBPointTypesTest, GetBGRVectorXcMap)
   EXPECT_EQ (&pt.g, &pt.getBGRAVector4cMap () (1));
   EXPECT_EQ (&pt.r, &pt.getBGRAVector4cMap () (2));
   EXPECT_EQ (&pt.a, &pt.getBGRAVector4cMap () (3));
+
+  pt.rgba = 0x78123456u;
+  const auto& cpt = pt;
+  EXPECT_EQ (0x56, cpt.getBGRVector3cMap () (0));
+  EXPECT_EQ (0x78, cpt.getBGRAVector4cMap () (3));
+  pt.getBGRVector3cMap () (1) = 0x9a;
+  EXPECT_EQ (0x78129a56u, pt.rgba);
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////

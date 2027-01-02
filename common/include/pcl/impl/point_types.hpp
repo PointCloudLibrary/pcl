@@ -46,6 +46,7 @@
 #include <pcl/feature_types.h>          // for feature types
 #include <pcl/register_point_struct.h>  // for POINT_CLOUD_REGISTER_POINT_STRUCT, POINT_CLOUD_REGISTER_POINT_WRAPPER
 
+#include <boost/predef/other/endian.h>
 #include <Eigen/Core>                   // for MatrixMap
 
 #include <algorithm>                    // for copy_n, fill_n
@@ -219,6 +220,28 @@ namespace pcl
   PCL_ADD_UNION_NORMAL4D \
   PCL_ADD_EIGEN_MAPS_NORMAL4D
 
+// Keep the packed value 0xAARRGGBB in both field declarations and aggregate initializers.
+#if BOOST_ENDIAN_BIG_BYTE
+#define PCL_RGBA_BYTES(r, g, b, a) a, r, g, b
+#else
+#define PCL_RGBA_BYTES(r, g, b, a) b, g, r, a
+#endif
+
+  namespace detail
+  {
+    template <typename Map, typename Byte>
+    inline auto
+    makeBGRMap (Byte* bytes)
+    {
+#if BOOST_ENDIAN_BIG_BYTE
+      // The bytes are A,R,G,B. Skip alpha for the three-channel view.
+      return Map (bytes + (4 - Map::SizeAtCompileTime)).reverse ();
+#else
+      return Map (bytes);
+#endif
+    }
+  }
+
 #define PCL_ADD_UNION_RGB \
   union \
   { \
@@ -226,10 +249,7 @@ namespace pcl
     { \
       struct \
       { \
-        std::uint8_t b; \
-        std::uint8_t g; \
-        std::uint8_t r; \
-        std::uint8_t a; \
+        std::uint8_t PCL_RGBA_BYTES(r, g, b, a); \
       }; \
       float rgb; \
     }; \
@@ -243,10 +263,10 @@ namespace pcl
   inline const Eigen::Vector4i getRGBVector4i () const { return (Eigen::Vector4i (r, g, b, a)); } \
   inline Eigen::Vector4i getRGBAVector4i () { return (Eigen::Vector4i (r, g, b, a)); } \
   inline const Eigen::Vector4i getRGBAVector4i () const { return (Eigen::Vector4i (r, g, b, a)); } \
-  inline pcl::Vector3cMap getBGRVector3cMap () { return (pcl::Vector3cMap (reinterpret_cast<std::uint8_t*> (&rgba))); } \
-  inline pcl::Vector3cMapConst getBGRVector3cMap () const { return (pcl::Vector3cMapConst (reinterpret_cast<const std::uint8_t*> (&rgba))); } \
-  inline pcl::Vector4cMap getBGRAVector4cMap () { return (pcl::Vector4cMap (reinterpret_cast<std::uint8_t*> (&rgba))); } \
-  inline pcl::Vector4cMapConst getBGRAVector4cMap () const { return (pcl::Vector4cMapConst (reinterpret_cast<const std::uint8_t*> (&rgba))); }
+  inline auto getBGRVector3cMap () { return pcl::detail::makeBGRMap<pcl::Vector3cMap> (reinterpret_cast<std::uint8_t*> (&rgba)); } \
+  inline const auto getBGRVector3cMap () const { return pcl::detail::makeBGRMap<pcl::Vector3cMapConst> (reinterpret_cast<const std::uint8_t*> (&rgba)); } \
+  inline auto getBGRAVector4cMap () { return pcl::detail::makeBGRMap<pcl::Vector4cMap> (reinterpret_cast<std::uint8_t*> (&rgba)); } \
+  inline const auto getBGRAVector4cMap () const { return pcl::detail::makeBGRMap<pcl::Vector4cMapConst> (reinterpret_cast<const std::uint8_t*> (&rgba)); }
 
 #define PCL_ADD_RGB \
   PCL_ADD_UNION_RGB \
@@ -329,7 +349,7 @@ namespace pcl
 
     inline constexpr RGB (): RGB(0, 0, 0) {}
 
-    inline constexpr RGB (std::uint8_t _r, std::uint8_t _g, std::uint8_t _b, std::uint8_t _a = 255) : _RGB{{{{_b, _g, _r, _a}}}} {}
+    inline constexpr RGB (std::uint8_t _r, std::uint8_t _g, std::uint8_t _b, std::uint8_t _a = 255) : _RGB{{{{PCL_RGBA_BYTES(_r, _g, _b, _a)}}}} {}
 
     friend std::ostream& operator << (std::ostream& os, const RGB& p);
   };
@@ -501,7 +521,7 @@ namespace pcl
       PointXYZRGBA (_x, _y, _z, 0, 0, 0, 255) {}
 
     inline constexpr PointXYZRGBA (float _x, float _y, float _z, std::uint8_t _r,
-                         std::uint8_t _g, std::uint8_t _b, std::uint8_t _a) : _PointXYZRGBA{{{_x, _y, _z, 1.0f}}, {{{_b, _g, _r, _a}}}} {}
+                         std::uint8_t _g, std::uint8_t _b, std::uint8_t _a) : _PointXYZRGBA{{{_x, _y, _z, 1.0f}}, {{{PCL_RGBA_BYTES(_r, _g, _b, _a)}}}} {}
 
     friend std::ostream& operator << (std::ostream& os, const PointXYZRGBA& p);
   };
@@ -568,7 +588,7 @@ namespace pcl
 
     inline constexpr PointXYZRGB (float _x, float _y, float _z,
                          std::uint8_t _r, std::uint8_t _g, std::uint8_t _b):
-      _PointXYZRGB{{{_x, _y, _z, 1.0f}}, {{{_b, _g, _r, 255}}}} {}
+      _PointXYZRGB{{{_x, _y, _z, 1.0f}}, {{{PCL_RGBA_BYTES(_r, _g, _b, 255)}}}} {}
 
     friend std::ostream& operator << (std::ostream& os, const PointXYZRGB& p);
     PCL_MAKE_ALIGNED_OPERATOR_NEW
@@ -592,7 +612,7 @@ namespace pcl
     inline constexpr PointXYZRGBL (float _x, float _y, float _z,
                          std::uint8_t _r, std::uint8_t _g, std::uint8_t _b,
                          std::uint32_t _label = 0, std::uint8_t _a = 255) :
-      _PointXYZRGBL{{{_x, _y, _z, 1.0f}}, {{{_b, _g, _r, _a}}}, _label} {}
+      _PointXYZRGBL{{{_x, _y, _z, 1.0f}}, {{{PCL_RGBA_BYTES(_r, _g, _b, _a)}}}, _label} {}
 
     friend std::ostream& operator << (std::ostream& os, const PointXYZRGBL& p);
     PCL_MAKE_ALIGNED_OPERATOR_NEW
@@ -895,7 +915,7 @@ namespace pcl
       _PointXYZRGBNormal{
         {{_x, _y, _z, 1.0f}},
         {{n_x, n_y, n_z, 0.0f}},
-        {{ {{{_b, _g, _r, 255u}}}, _curvature }}
+        {{ {{{PCL_RGBA_BYTES(_r, _g, _b, 255u)}}}, _curvature }}
       }
     {}
 
@@ -904,7 +924,7 @@ namespace pcl
       _PointXYZRGBNormal{
         {{_x, _y, _z, 1.0f}},
         {{n_x, n_y, n_z, 0.0f}},
-        {{ {{{_b, _g, _r, _a}}}, _curvature }}
+        {{ {{{PCL_RGBA_BYTES(_r, _g, _b, _a)}}}, _curvature }}
       }
     {}
 
@@ -1183,7 +1203,7 @@ namespace pcl
       _PointSurfel{
         {{_x, _y, _z, 1.0f}},
         {{_nx, _ny, _nz, 0.0f}},
-        {{{{{_b, _g, _r, _a}}}, _radius, _confidence, _curvature}}
+        {{{{{PCL_RGBA_BYTES(_r, _g, _b, _a)}}}, _radius, _confidence, _curvature}}
       } {}
 
 
