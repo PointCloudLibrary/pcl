@@ -41,6 +41,9 @@
 #include <pcl/common/io.h>
 #include <pcl/common/copy_point.h>
 #include <pcl/filters/conditional_removal.h>
+#include <pcl/point_types.h>
+
+#include <cstddef>
 
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
@@ -165,15 +168,15 @@ pcl::PackedRGBComparison<PointT>::PackedRGBComparison (
   // Verify the component name
   if (component_name == "r")
   {
-    component_offset_ = point_fields[d].offset + 2;
+    component_offset_ = point_fields[d].offset + offsetof (pcl::RGB, r);
   }
   else if (component_name == "g")
   {
-    component_offset_ = point_fields[d].offset + 1;
+    component_offset_ = point_fields[d].offset + offsetof (pcl::RGB, g);
   }
   else if (component_name == "b")
   {
-    component_offset_ = point_fields[d].offset;
+    component_offset_ = point_fields[d].offset + offsetof (pcl::RGB, b);
   }
   else
   {

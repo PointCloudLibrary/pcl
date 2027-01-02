@@ -419,7 +419,7 @@ namespace pcl
     }
     msg.header     = cloud.header;
     msg.is_dense   = cloud.is_dense;
-    /// @todo msg.is_bigendian = ?;
+    msg.is_bigendian = BOOST_ENDIAN_BIG_BYTE;
   }
 
   /** \brief Convert a pcl::PointCloud<T> object to a PCLPointCloud2 binary data blob.
@@ -431,6 +431,19 @@ namespace pcl
   {
     toPCLPointCloud2 (cloud, msg, true); // true is the default in older PCL version
   }
+
+  namespace detail
+  {
+    // Packed 0xAARRGGBB is stored as A,R,G,B or B,G,R,A. Images always use B,G,R.
+    inline void
+    copyBGR (const std::uint8_t* rgb, bool bigendian, std::uint8_t* pixel)
+    {
+      if (bigendian)
+        std::reverse_copy (rgb + 1, rgb + 4, pixel);
+      else
+        std::copy_n (rgb, 3, pixel);
+    }
+  } // namespace detail
 
    /** \brief Copy the RGB fields of a PointCloud into pcl::PCLImage format
      * \param[in] cloud the point cloud message
@@ -462,7 +475,8 @@ namespace pcl
       for (std::size_t x = 0; x < cloud.width; x++)
       {
         std::uint8_t * pixel = &(msg.data[y * msg.step + x * 3]);
-        memcpy (pixel, &cloud (x, y).rgb, 3 * sizeof(std::uint8_t));
+        const auto* rgb = reinterpret_cast<const std::uint8_t*> (&cloud (x, y).rgb);
+        detail::copyBGR (rgb, BOOST_ENDIAN_BIG_BYTE, pixel);
       }
     }
   }
@@ -502,7 +516,7 @@ namespace pcl
       for (std::size_t x = 0; x < cloud.width; x++, rgb_offset += point_step)
       {
         std::uint8_t * pixel = &(msg.data[y * msg.step + x * 3]);
-        std::copy(&cloud.data[rgb_offset], &cloud.data[rgb_offset] + 3, pixel);
+        detail::copyBGR (&cloud.data[rgb_offset], cloud.is_bigendian, pixel);
       }
     }
   }

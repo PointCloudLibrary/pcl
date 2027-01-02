@@ -40,6 +40,7 @@
 #include <pcl/point_types.h>
 #include <pcl/common/io.h>
 
+#include <algorithm>
 #include <array>
 #include <cstring>
 #include <limits>
@@ -56,6 +57,35 @@ PointXYZRGB pt_xyz_rgb;
 PointXYZ pt_xyz;
 
 ///////////////////////////////////////////////////////////////////////////////////////////
+TEST (PCL, PackedColorToBGRImage)
+{
+  CloudXYZRGB points (1, 1);
+  points[0].r = 0x12;
+  points[0].g = 0x34;
+  points[0].b = 0x56;
+  points[0].a = 0x78;
+  const std::vector<std::uint8_t> expected {0x56, 0x34, 0x12};
+
+  PCLImage image;
+  toPCLPointCloud2 (points, image);
+  EXPECT_EQ ("bgr8", image.encoding);
+  EXPECT_EQ (expected, image.data);
+
+  PCLPointCloud2 binary;
+  binary.is_bigendian = !binary.is_bigendian; // Reuse a message with the opposite byte order.
+  toPCLPointCloud2 (points, binary);
+  toPCLPointCloud2 (binary, image);
+  EXPECT_EQ (expected, image.data);
+
+  // Swap only the packed color to exercise a message from the opposite byte order.
+  const auto offset = binary.fields.at (getFieldIndex (binary, "rgb")).offset;
+  std::reverse (binary.data.begin () + offset, binary.data.begin () + offset + 4);
+  binary.is_bigendian = !binary.is_bigendian;
+  toPCLPointCloud2 (binary, image);
+  EXPECT_EQ (expected, image.data);
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////
 TEST (PCL, copyPointCloud)
 {
   CloudXYZRGBA cloud_xyz_rgba;

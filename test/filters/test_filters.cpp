@@ -2018,6 +2018,15 @@ TEST (StatisticalOutlierRemoval, Filters)
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////
+TEST (PackedRGBComparison, ColorChannels)
+{
+  const PointXYZRGBA point (0x12, 0x34, 0x56, 0x78);
+  EXPECT_TRUE (PackedRGBComparison<PointXYZRGBA> ("r", ComparisonOps::EQ, 0x12).evaluate (point));
+  EXPECT_TRUE (PackedRGBComparison<PointXYZRGBA> ("g", ComparisonOps::EQ, 0x34).evaluate (point));
+  EXPECT_TRUE (PackedRGBComparison<PointXYZRGBA> ("b", ComparisonOps::EQ, 0x56).evaluate (point));
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////
 TEST (ConditionalRemoval, Filters)
 {
   // Test the PointCloud<PointT> method
