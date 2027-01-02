@@ -576,6 +576,7 @@ pcl::PLYReader::readHeader (const std::string &file_name, pcl::PCLPointCloud2 &c
   cloud_ = &cloud;
   range_grid_ = new std::vector<std::vector<int> >;
   cloud_->width = cloud_->height = 0;
+  cloud_->is_bigendian = BOOST_ENDIAN_BIG_BYTE;
   origin = Eigen::Vector4f::Zero ();
   orientation = Eigen::Quaternionf::Identity ();
   origin_ = Eigen::Vector4f::Zero ();

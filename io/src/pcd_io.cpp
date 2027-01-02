@@ -124,6 +124,7 @@ pcl::PCDReader::readHeader (std::istream &fs, pcl::PCLPointCloud2 &cloud,
   origin      = Eigen::Vector4f::Zero ();
   orientation = Eigen::Quaternionf::Identity ();
   cloud.width = cloud.height = cloud.point_step = cloud.row_step = 0;
+  cloud.is_bigendian = BOOST_ENDIAN_BIG_BYTE;
   cloud.data.clear ();
 
   // By default, assume that there are _no_ invalid (e.g., NaN) points

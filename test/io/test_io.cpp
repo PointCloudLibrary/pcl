@@ -42,6 +42,7 @@
 #include <pcl/type_traits.h>
 #include <pcl/point_types.h>
 #include <pcl/common/io.h>
+#include <pcl/conversions.h>
 #include <pcl/console/print.h>
 #include <pcl/io/auto_io.h>
 #include <pcl/io/pcd_io.h>
@@ -66,6 +67,37 @@
 
 using namespace pcl;
 using namespace pcl::io;
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+TEST (PCL, PackedColorAfterCloudReuse)
+{
+  std::ofstream ("packed_color.pcd") <<
+    "VERSION .7\nFIELDS x y z rgb\nSIZE 4 4 4 4\nTYPE F F F U\nCOUNT 1 1 1 1\n"
+    "WIDTH 1\nHEIGHT 1\nPOINTS 1\nDATA ascii\n0 0 0 1193046\n"; // 0x123456
+  std::ofstream ("packed_color.ply") <<
+    "ply\nformat ascii 1.0\nelement vertex 1\n"
+    "property float x\nproperty float y\nproperty float z\n"
+    "property uchar red\nproperty uchar green\nproperty uchar blue\n"
+    "end_header\n0 0 0 18 52 86\n";
+
+  const auto check_image = [] (const PCLPointCloud2& cloud)
+  {
+    PCLImage image;
+    toPCLPointCloud2 (cloud, image);
+    EXPECT_EQ ((std::vector<std::uint8_t> {0x56, 0x34, 0x12}), image.data);
+  };
+
+  PCLPointCloud2 cloud;
+  cloud.is_bigendian = !BOOST_ENDIAN_BIG_BYTE;
+  ASSERT_EQ (0, loadPCDFile ("packed_color.pcd", cloud));
+  remove ("packed_color.pcd");
+  check_image (cloud);
+
+  cloud.is_bigendian = !BOOST_ENDIAN_BIG_BYTE;
+  ASSERT_EQ (0, loadPLYFile ("packed_color.ply", cloud));
+  remove ("packed_color.ply");
+  check_image (cloud);
+}
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 TEST (PCL, ComplexPCDFileASCII)
