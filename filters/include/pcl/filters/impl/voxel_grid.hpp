@@ -749,7 +749,7 @@ pcl::VoxelGrid<PointT>::applyFilter (PointCloud &output)
       schedule(dynamic, 64) \
       shared(index_vector, to_keep) \
       num_threads(num_threads_)
-      for (size_t i = 0; i < indices_->size(); ++i) {
+      for (ptrdiff_t i = 0; i < static_cast<ptrdiff_t>(indices_->size()); ++i) {
         const auto& index = (*indices_)[i];
         const auto& pt = (*input_)[index];
         if (!isXYZFinite (pt))
@@ -767,7 +767,7 @@ pcl::VoxelGrid<PointT>::applyFilter (PointCloud &output)
 
       // Remove points that are not finite
       size_t kept_iter = 0;
-      for (size_t i = 0; i < to_keep.size(); ++i) {
+      for (ptrdiff_t i = 0; i < static_cast<ptrdiff_t>(to_keep.size()); ++i) {
         if (to_keep[i] == 0) 
           continue;
         index_vector[kept_iter++] = index_vector[i];
@@ -886,7 +886,7 @@ pcl::VoxelGrid<PointT>::applyFilter (PointCloud &output)
     {
       Eigen::Vector4f centroid (Eigen::Vector4f::Zero ());
 
-      for (unsigned int li = first_index; li < last_index; ++li)
+      for (ptrdiff_t li = static_cast<ptrdiff_t>(first_index); li < static_cast<ptrdiff_t>(last_index); ++li)
         centroid += (*input_)[index_vector[li].cloud_point_index].getVector4fMap ();
 
       centroid /= static_cast<float> (last_index - first_index);
