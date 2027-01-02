@@ -124,6 +124,7 @@ namespace pcl
                     float* mat = (float*)&M;
                     mat[lane] = unit - n_idx[y] * n_idx[x];
                 }                
+                __syncwarp();
 
                 const int* neighbs = neighbours.ptr(p_idx);
 
