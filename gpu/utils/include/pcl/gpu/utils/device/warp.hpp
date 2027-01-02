@@ -141,38 +141,40 @@ namespace pcl
                     *t = value;
             }
 
+            /** \brief Reduces buffer[0..31] with op; all 32 lanes must call it. The result is stored in buffer[0]. */
             template<typename T, class BinOp>
             static __device__ __forceinline__ void reduce(volatile T* buffer, BinOp op)
             {
                 unsigned int lane = laneId();
-                T val =  buffer[lane];                
+                __syncwarp();
+                T val =  buffer[lane];
 
-                if (lane < 16) 
+                for (int offset = WARP_SIZE / 2; offset > 0; offset /= 2)
                 {
-                    buffer[lane] = val = op(val, buffer[lane + 16]);
-                    buffer[lane] = val = op(val, buffer[lane +  8]);
-                    buffer[lane] = val = op(val, buffer[lane +  4]);
-                    buffer[lane] = val = op(val, buffer[lane +  2]);
-                    buffer[lane] = val = op(val, buffer[lane +  1]);
+                    const T other = __shfl_down_sync(0xFFFFFFFF, val, offset);
+                    val = op(val, other);
                 }
+
+                if (lane == 0)
+                    buffer[0] = val;
+                __syncwarp();
             }
 
+            /** \brief Reduces init over the 32 lanes with op and returns the result to every lane; all 32 lanes must call it.
+              * The buffer is no longer used, it is kept for source compatibility.
+              */
             template<typename T, class BinOp>
-            static __device__ __forceinline__ T reduce(volatile T* buffer, T init, BinOp op)
+            static __device__ __forceinline__ T reduce(volatile T* /*buffer*/, T init, BinOp op)
             {
-                unsigned int lane = laneId();                
-                T val = buffer[lane] = init;
-                
-                if (lane < 16) 
+                T val = init;
+
+                for (int offset = WARP_SIZE / 2; offset > 0; offset /= 2)
                 {
-                    buffer[lane] = val = op(val, buffer[lane + 16]);
-                    buffer[lane] = val = op(val, buffer[lane +  8]);
-                    buffer[lane] = val = op(val, buffer[lane +  4]);
-                    buffer[lane] = val = op(val, buffer[lane +  2]);
-                    buffer[lane] = val = op(val, buffer[lane +  1]);
+                    const T other = __shfl_down_sync(0xFFFFFFFF, val, offset);
+                    val = op(val, other);
                 }
-                return buffer[0];
-            }       
+                return __shfl_sync(0xFFFFFFFF, val, 0);
+            }
         };
     }
 }

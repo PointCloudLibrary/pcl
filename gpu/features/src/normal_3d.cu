@@ -83,10 +83,14 @@ namespace pcl
                 int size = sizes[idx];
                 int lane = Warp::laneId();
 
-                if ((size < MIN_NEIGHBOORS) && (lane == 0))
+                // the whole warp leaves here, the warp-wide reductions below need all 32 lanes
+                if (size < MIN_NEIGHBOORS)
                 {
-                    constexpr float NaN = std::numeric_limits<float>::quiet_NaN();
-                    normals.data[idx] = make_float4(NaN, NaN, NaN, NaN);
+                    if (lane == 0)
+                    {
+                        constexpr float NaN = std::numeric_limits<float>::quiet_NaN();
+                        normals.data[idx] = make_float4(NaN, NaN, NaN, NaN);
+                    }
                     return;
                 }
 
@@ -139,6 +143,7 @@ namespace pcl
                 volatile float *cov = &cov_buffer[0][tid-lane];
                 if (lane < 6)
                     cov[lane] = cov_buffer[lane][tid-lane];
+                __syncwarp();
 
                 //solvePlaneParameters
                 if (lane == 0)

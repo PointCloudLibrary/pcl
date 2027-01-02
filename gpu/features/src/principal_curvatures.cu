@@ -124,6 +124,7 @@ namespace pcl
                     float* mat = (float*)&M;
                     mat[lane] = unit - n_idx[y] * n_idx[x];
                 }                
+                __syncwarp();
 
                 const int* neighbs = neighbours.ptr(p_idx);
 
@@ -189,6 +190,7 @@ namespace pcl
                 volatile float *cov = &cov_buffer[0][tid-lane];
                 if (lane < 6)
                     cov[lane] = cov_buffer[lane][tid-lane];
+                __syncwarp();
 
                 if (lane == 0)
                 {
